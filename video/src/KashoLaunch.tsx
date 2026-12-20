@@ -1,7 +1,8 @@
+import { Audio } from "@remotion/media";
 import { linearTiming, TransitionSeries } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import React from "react";
-import { AbsoluteFill, Easing, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { AlertShot, Backdrop, Caption, Clip, glow, ink, muted, Phone, Still } from "./parts";
 
 // Launch video draft v1 (backlog L-01). Footage: Kasho Demo, synthetic
@@ -211,6 +212,47 @@ export const KashoLaunch: React.FC = () => {
           <EndCard />
         </TransitionSeries.Sequence>
       </TransitionSeries>
+
+      {/* Sound (v2): voice-over (Kokoro "af_heart", local), an original
+          ambient bed and small cues made for this video. Frames are on the
+          full video's clock; scene starts: 0, 78, 171, 309, 477, 630, 768,
+          891, 1044, 1197, 1305, 1413. */}
+      <Audio name="Music" src={staticFile("audio/music.wav")} volume={0.42} />
+
+      <Sequence name="Voice 1" from={12}><Audio src={staticFile("audio/vo/s01.wav")} /></Sequence>
+      <Sequence name="Voice 2" from={90}><Audio src={staticFile("audio/vo/s02.wav")} /></Sequence>
+      <Sequence name="Voice 3" from={186}><Audio src={staticFile("audio/vo/s03.wav")} /></Sequence>
+      <Sequence name="Voice 4" from={318}><Audio src={staticFile("audio/vo/s04.wav")} /></Sequence>
+      <Sequence name="Voice 5" from={490}><Audio src={staticFile("audio/vo/s05.wav")} /></Sequence>
+      <Sequence name="Voice 6" from={642}><Audio src={staticFile("audio/vo/s06.wav")} /></Sequence>
+      <Sequence name="Voice 7" from={780}><Audio src={staticFile("audio/vo/s07.wav")} /></Sequence>
+      <Sequence name="Voice 8" from={903}><Audio src={staticFile("audio/vo/s08.wav")} /></Sequence>
+      <Sequence name="Voice 9" from={1054}><Audio src={staticFile("audio/vo/s09.wav")} /></Sequence>
+      <Sequence name="Voice 10" from={1207}><Audio src={staticFile("audio/vo/s10.wav")} /></Sequence>
+      <Sequence name="Voice 11" from={1309}><Audio src={staticFile("audio/vo/s11.wav")} /></Sequence>
+      <Sequence name="Voice 12" from={1428}><Audio src={staticFile("audio/vo/s12.wav")} /></Sequence>
+
+      <Sequence name="Whoosh 2" from={74} durationInFrames={21}><Audio src={staticFile("audio/whoosh.wav")} volume={0.5} /></Sequence>
+      <Sequence name="Whoosh 4" from={305} durationInFrames={21}><Audio src={staticFile("audio/whoosh.wav")} volume={0.5} /></Sequence>
+      <Sequence name="Whoosh 6" from={626} durationInFrames={21}><Audio src={staticFile("audio/whoosh.wav")} volume={0.5} /></Sequence>
+      <Sequence name="Whoosh 8" from={887} durationInFrames={21}><Audio src={staticFile("audio/whoosh.wav")} volume={0.5} /></Sequence>
+      <Sequence name="Whoosh 10" from={1193} durationInFrames={21}><Audio src={staticFile("audio/whoosh.wav")} volume={0.5} /></Sequence>
+
+      <Sequence name="Chime: SWIGGY alert" from={176} durationInFrames={30}>
+        <Audio src={staticFile("audio/ping.wav")} volume={0.75} />
+      </Sequence>
+      <Sequence name="Sparkle: refill" from={390} durationInFrames={54}>
+        <Audio src={staticFile("audio/refill.wav")} volume={0.8} />
+      </Sequence>
+      <Sequence name="Chime: ZEPTO alert" from={482} durationInFrames={30}>
+        <Audio src={staticFile("audio/ping.wav")} volume={0.65} />
+      </Sequence>
+      <Sequence name="Chime: UBER alert" from={560} durationInFrames={30}>
+        <Audio src={staticFile("audio/ping.wav")} volume={0.65} />
+      </Sequence>
+      <Sequence name="Logo bloom" from={1416} durationInFrames={120}>
+        <Audio src={staticFile("audio/bloom.wav")} volume={0.7} />
+      </Sequence>
     </AbsoluteFill>
   );
 };
