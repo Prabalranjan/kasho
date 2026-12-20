@@ -64,3 +64,4 @@ google-services.json
 # Launch video footage and renders (L-01)
 /video/raw/
 /video/out/
+/videos/

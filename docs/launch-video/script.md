@@ -14,11 +14,11 @@ Shot numbers refer to `shot-list.md`.
 | 4–8 s | Shot 1: the app opens, full tank, morning line. | **How much can I spend today?** |
 | 8–15 s | Shot 3: a bank SMS drops down; the app updates by itself. | **Kasho reads your bank alerts. You don't type a thing.** |
 | 15–22 s | Shots 4→5→6 cut together: the tank drains, colour warms, the companion's mood changes. | **One number for today. It tells you when to slow down.** |
-| 22–28 s | Shot 7: money comes in, Refresh, the refill. | **Money in? Your day grows with it.** |
+| 22–28 s | Shot 7: money comes in, Refresh, the refill. | **Money in? Kasho checks with you, then your day grows.** |
 | 28–34 s | Shots 8 + 9: days on the strip, the streak. | **Every day counts. Every good day, too.** |
 | 34–40 s | Shots 10 + 11: categories, the plan with rent, bills, goals. | **Rent, bills, your Goa trip. Every rupee has a job.** |
 | 40–45 s | Shot 14: a new companion line on each open. | **A companion, not a spreadsheet.** |
-| 45–50 s | Shot 15: the lock; a line about privacy. | **Your data stays on your phone. No bank login. Locked with your fingerprint.** |
+| 45–50 s | Shot 15: the lock; a line about privacy. | **Your data stays on your phone. No bank login. Lock it with your fingerprint.** |
 | 50–55 s | Shot 16 behind the logo. | **Kasho. Know what's safe to spend.** · *Coming soon on Google Play* |
 
 ## Open choices for the CEO
