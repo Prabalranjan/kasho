@@ -1,0 +1,62 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.g.dart.tmp
+**/doc/api/
+
+# Android / Gradle
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.keystore
+*.jks
+key.properties
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+
+# Logs
+*.log
+
+# Secrets
+.env
+.env.*
+google-services.json
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/
+
+# Tester screenshots and loose images: personal, never commit (2026-12-20).
+/issue test/
+/kasho_original.png
+*.jpeg
+*.jpg
+*.bundle
