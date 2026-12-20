@@ -27,6 +27,14 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Kasho Demo (WP 1f-01): `--android-project-arg kashoDemo=true`
+        // installs beside the real app with its own data, for filming.
+        if (project.hasProperty("kashoDemo")) {
+            applicationIdSuffix = ".demo"
+            manifestPlaceholders["appLabel"] = "Kasho Demo"
+        } else {
+            manifestPlaceholders["appLabel"] = "Kasho"
+        }
     }
 
     buildTypes {
