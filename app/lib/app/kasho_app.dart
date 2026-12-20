@@ -49,8 +49,13 @@ class KashoApp extends StatefulWidget {
     this.backupKeyBridge = const MethodChannelBackupKeyBridge(),
     this.now = DateTime.now,
     this.lockStopwatch = Stopwatch.new,
+    this.seedWhenEmpty,
     super.key,
   });
+
+  /// Fills an empty install before setup would show: the Kasho Demo build
+  /// passes `seedDemo` (WP 1f-01). Null in the real app.
+  final Future<void> Function(KashoServices services)? seedWhenEmpty;
 
   /// The phone's unlock for "Lock Kasho"; `local_auth` when null.
   final DeviceAuth? deviceAuth;
@@ -130,6 +135,7 @@ class _KashoAppState extends State<KashoApp> {
         backupKeyBridge: widget.backupKeyBridge,
         now: widget.now,
         lockStopwatch: widget.lockStopwatch,
+        seedWhenEmpty: widget.seedWhenEmpty,
       ),
     ),
   );
@@ -146,8 +152,10 @@ class _Root extends StatefulWidget {
     required this.lockStopwatch,
     this.deviceAuth,
     this.today,
+    this.seedWhenEmpty,
   });
 
+  final Future<void> Function(KashoServices services)? seedWhenEmpty;
   final Appearance appearance;
   final DeviceAuth? deviceAuth;
   final DocumentBridge documents;
@@ -343,7 +351,12 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
           save: settings.setLockEnabled,
         );
       }
-      final profile = await settings.load();
+      var profile = await settings.load();
+      final seed = widget.seedWhenEmpty;
+      if (profile == null && seed != null) {
+        await seed(_services);
+        profile = await settings.load();
+      }
       if (!mounted) return;
       if (profile == null) {
         setState(() => _stage = const _NeedsSetup());

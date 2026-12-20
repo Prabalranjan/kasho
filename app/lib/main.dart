@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/background_capture.dart';
+import 'app/demo/demo_seed.dart';
 import 'app/kasho_app.dart';
 import 'app/reminders/reminder_service.dart';
 import 'data/data.dart';
@@ -15,7 +16,7 @@ void main() {
       'Inter',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  runApp(const KashoApp());
+  runApp(const KashoApp(seedWhenEmpty: kashoDemo ? seedDemo : null));
 }
 
 /// Headless entry point (ADR-0013 §5): Kotlin runs it when a payment alert

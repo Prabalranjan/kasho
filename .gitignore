@@ -60,3 +60,7 @@ google-services.json
 *.jpeg
 *.jpg
 *.bundle
+
+# Launch video footage and renders (L-01)
+/video/raw/
+/video/out/

@@ -73,11 +73,24 @@ class KashoNotificationListener : NotificationListenerService() {
         }
     }
 
+    /**
+     * Kasho Demo only (WP 1f-01): an alert posted from the laptop with
+     * `adb shell cmd notification post` reads as a bank SMS, so the launch
+     * video films automatic tracking with invented text. The real app
+     * (any package not ending in ".demo") never reads the shell.
+     */
+    private fun demoSource(source: String): String =
+        if (source == "com.android.shell" && packageName.endsWith(".demo")) {
+            "com.google.android.apps.messaging"
+        } else {
+            source
+        }
+
     private fun handle(sbn: StatusBarNotification) {
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
-        val source = sbn.packageName ?: return
+        val source = demoSource(sbn.packageName ?: return)
         val extras = n.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
         val dev = CaptureFlags.sampleInboxEnabled(this)
