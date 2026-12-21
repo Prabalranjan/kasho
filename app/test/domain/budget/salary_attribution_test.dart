@@ -290,8 +290,10 @@ void main() {
       expect(engine.cycleBudget(input, dec(6)).income, rs(25000));
       expect(
         engine.closeCycle(input).leftover,
-        Money.zero,
-        reason: 'savings get only the 10,754 left after fixed costs',
+        rs(5377),
+        reason:
+            'B-07 ruling: savings get only half of the 10,754 left after '
+            'fixed costs; the other half stays for spending',
       );
     });
 

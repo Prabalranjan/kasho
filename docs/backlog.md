@@ -19,7 +19,7 @@ Severity: **High** = can give users a wrong hero number or lose savings progress
 
 | ID | Sev | Item | Found by |
 |---|---|---|---|
-| B-07 | Medium | A-20 under shortfall funds lower-priority goals greedily, which can leave a ₹0 allowance for many days. The engine is correct (never negative), but the app must show the options sheet (lower amount / use range minimum / move money) the moment this happens. Phase 1B UI. | QA |
+| ~~B-07~~ ✅ | Medium | **Done (WP 1g-04, CEO ruling 2026-12-21): spending floor. Goals together take at most half of what is left after bills each cycle (`spendingFloorShare` in `spending_floor.dart`); the engine caps `availableForGoals`, the goal sheet shows and enforces the monthly cap with one-tap fixes, and home says once when the cap cut a goal. A mid-cycle goal after heavy spending can still leave ₹0 (A-20); the floor is a share of the month.** A-20 under shortfall funds lower-priority goals greedily, which can leave a ₹0 allowance for many days. The engine is correct (never negative), but the app must show the options sheet (lower amount / use range minimum / move money) the moment this happens. Phase 1B UI. | QA |
 | B-08 | Low | A refund of goal spending from an earlier cycle is treated as a plain refund (doesn't refill the goal). | Core Engine Dev |
 | B-09 | Low | Partial or split fixed-cost payments (two EMI debits) can't be marked partial. | Core Engine Dev |
 | B-10 | Low | Validation: a byDate goal with a null deadline; `minAmount ≤ maxAmount`; `amount > 0` (DB CHECK constraints exist; add domain validation). | Core Engine Dev |

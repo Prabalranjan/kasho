@@ -594,14 +594,17 @@ void main() {
         'released envelope', () {
       // Trip spends ₹10,000 of ₹14,000 on Dec 30; ₹4,000 is released from
       // Dec 31. A goal created on Jan 2 plans against the released money too.
+      // B-07 ruling (2026-12-21): goals share at most half of the ₹63,754
+      // left after bills (₹31,877); Savings and the trip took ₹26,000, so
+      // ₹5,877 is left, plus the ₹4,000 released: ₹9,877.
       final late = Goal(
         id: 'late',
         name: 'Late',
         kind: GoalKind.byDate,
         priority: 3,
         createdOn: d(2027, 1, 2),
-        targetMin: rs(22000),
-        targetMax: rs(22000),
+        targetMin: rs(8000),
+        targetMax: rs(8000),
         deadline: d(2027, 1, 4),
       );
       final input = decInput(
@@ -615,10 +618,11 @@ void main() {
       final lateAlloc = budget.goalPlan.allocations.singleWhere(
         (a) => a.goalId == 'late',
       );
-      // Without the release only ₹20,754 would be free (< ₹22,000).
-      expect(lateAlloc.allocated, rs(22000));
+      // Without the release only ₹5,877 of the goal share would be left
+      // (< ₹8,000).
+      expect(lateAlloc.allocated, rs(8000));
       expect(lateAlloc.isUnderfunded, isFalse);
-      expect(budget.remaining, rs(20754 + 4000 - 22000));
+      expect(budget.remaining, rs(20754 + 4000 - 8000));
     });
 
     test('an envelope whose deadline was in an earlier cycle is not released '
@@ -708,10 +712,15 @@ void main() {
         decInput(goals: [savingsGoal, createdOn(tripGoal, d(2026, 12, 5))]),
         rs(36246),
       );
-      final plan = engine.cycleBudget(input, d(2026, 12, 5)).goalPlan;
-      expect(plan.allocations[0].allocated, rs(12000));
-      expect(plan.allocations[1].allocated, rs(10000));
+      final budget = engine.cycleBudget(input, d(2026, 12, 5));
+      final plan = budget.goalPlan;
+      // B-07 ruling (2026-12-21): goals take at most half of the ₹22,000
+      // left after bills, so Savings gets ₹11,000 (not ₹12,000) and the trip
+      // nothing; before, the two took all ₹22,000 and left a ₹0 limit.
+      expect(plan.allocations[0].allocated, rs(11000));
+      expect(plan.allocations[1].allocated, Money.zero);
       expect(plan.allocations[1].isUnderfunded, isTrue);
+      expect(budget.freePool, rs(11000), reason: 'the spending floor');
     });
 
     test('goals created after asOf and cancelled goals are ignored', () {

@@ -80,6 +80,43 @@ void main() {
     );
   });
 
+  test('B-07: when the spending floor cuts a goal, home is told once a '
+      'cycle', () async {
+    await home.refresh();
+    expect(home.takeGoalCapCut(), isNull, reason: 'Savings fits the cap');
+
+    // ₹63,754 left after bills: goals may take ₹31,877; they ask ₹42,000.
+    await services.goals.upsert(
+      Goal(
+        id: 'car',
+        name: 'Secret car',
+        kind: GoalKind.recurring,
+        priority: 2,
+        createdOn: PersonaA.dec(5),
+        recurringAmount: rs(30000),
+        isSurprise: true,
+      ),
+    );
+    await services.snapshots.forget(today);
+    await home.refresh();
+    expect(ready().day.allowance, rs(1028), reason: 'floor(31,877 ÷ 31)');
+    final cut = home.takeGoalCapCut();
+    expect(cut?.goal.id, 'car');
+    expect(cut?.less, rs(10123), reason: '30,000 − (31,877 − 12,000)');
+    expect(cut?.label, 'Surprise', reason: 'D13');
+    expect(home.takeGoalCapCut(), isNull, reason: 'taken once');
+
+    await home.refresh();
+    expect(home.takeGoalCapCut(), isNull, reason: 'once a cycle');
+    final again = services.home(
+      profile,
+      today: () => today,
+      now: () => DateTime.utc(today.year, today.month, today.day, 12),
+    );
+    await again.refresh();
+    expect(again.takeGoalCapCut(), isNull, reason: 'remembered in settings');
+  });
+
   test('day 1 shows the golden ₹1,669 and saves it for the day', () async {
     await home.refresh();
     final s = ready();

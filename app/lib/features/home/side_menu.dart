@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/amount_privacy.dart';
 import '../../app/budget_input_assembler.dart' show asksMovedIn;
+import '../../app/goal_capacity.dart';
 import '../../app/goals_editor.dart';
 import '../../app/home_controller.dart';
 import '../../app/home_view.dart';
@@ -536,7 +537,10 @@ Widget goalsPage({
     Future<void> add() async {
       final form = await showKashoSheet<GoalForm>(
         context: context,
-        builder: (_) => GoalSheet(today: controller.today()),
+        builder: (_) => GoalSheet(
+          today: controller.today(),
+          capacity: GoalCapacity.of(s.budget, calendar: controller.calendar),
+        ),
       );
       if (form == null) return;
       await change(
@@ -554,10 +558,20 @@ Widget goalsPage({
       final amount = goal.deadline == null
           ? goal.recurringAmount
           : (goal.targetMax ?? goal.targetMin);
+      // B-07: the room it has leaves its own need out.
+      final standing = s.goals.where((g) => g.goal.id == goal.id).firstOrNull;
       final form = await showKashoSheet<GoalForm>(
         context: context,
         builder: (_) => GoalSheet(
           today: controller.today(),
+          capacity: GoalCapacity.of(
+            s.budget,
+            calendar: controller.calendar,
+            editingId: goal.id,
+            savedBefore: standing == null
+                ? Money.zero
+                : standing.setAside - standing.plannedThisMonth,
+          ),
           initial: GoalForm(
             name: goal.name,
             amount: amount ?? Money.zero,
