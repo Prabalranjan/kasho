@@ -28,6 +28,9 @@ final class CaptureSettings {
   static const _unread = 'capture.unread';
   static const _lastAlert = 'capture.last_alert';
   static const _unreadSeen = 'capture.unread_seen';
+  static const _shapes = 'capture.learned_shapes';
+  static const _pendingShapes = 'capture.pending_shapes';
+  static const _guide = 'capture.first_payment';
 
   /// Most keys of handled alerts kept after they left the list.
   static const maxUnreadSeen = 500;
@@ -45,7 +48,62 @@ final class CaptureSettings {
     _unread,
     _lastAlert,
     _unreadSeen,
+    _shapes,
+    _pendingShapes,
+    _guide,
   ];
+
+  /// Alert kinds the user confirmed once (`captureShape`): added by
+  /// themselves from then on (CEO 2026-12-21).
+  Future<Set<String>> learnedShapes() => _readSet(_shapes);
+
+  /// Remembers the kind [shape].
+  Future<void> learnShape(String shape) => _add(_shapes, shape);
+
+  /// The not-yet-learned kinds of the alerts behind the captured
+  /// transaction [id], waiting for the user's answer.
+  Future<Set<String>> pendingShapes(String id) async =>
+      (await _pendingMap())[id] ?? const {};
+
+  /// Adds [shape] to what [id] teaches once confirmed.
+  Future<void> addPendingShape(String id, String shape) async {
+    final map = await _pendingMap();
+    (map[id] ??= <String>{}).add(shape);
+    await _writePending(map);
+  }
+
+  /// Forgets what [id] would teach (answered).
+  Future<void> clearPendingShapes(String id) async {
+    final map = await _pendingMap();
+    if (map.remove(id) != null) await _writePending(map);
+  }
+
+  Future<Map<String, Set<String>>> _pendingMap() async {
+    final decoded = _decode(await store.read(_pendingShapes));
+    return {
+      if (decoded is Map)
+        for (final e in decoded.entries)
+          if (e.key is String && e.value is List)
+            e.key as String: {
+              for (final s in e.value as List)
+                if (s is String) s,
+            },
+    };
+  }
+
+  Future<void> _writePending(Map<String, Set<String>> map) => store.write(
+    _pendingShapes,
+    jsonEncode({for (final e in map.entries) e.key: e.value.toList()}),
+  );
+
+  /// Where the first-payment guide stands; null for a phone set up before
+  /// the guide existed.
+  Future<FirstPaymentStep?> firstPaymentStep() async =>
+      FirstPaymentStep.values.asNameMap()[await store.read(_guide)];
+
+  /// Moves the first-payment guide to [step].
+  Future<void> setFirstPaymentStep(FirstPaymentStep step) =>
+      store.write(_guide, step.name);
 
   /// Hint key or app key → account id, learned from the review list.
   Future<Map<String, String>> learnedAccounts() async {
@@ -222,4 +280,24 @@ final class CaptureSettings {
       return null;
     }
   }
+}
+
+/// The first-payment guide (CEO 2026-12-21): turn on notification access,
+/// make one small payment, confirm its alert in To review.
+enum FirstPaymentStep {
+  /// Setup finished; notification access not turned on yet.
+  turnOn,
+
+  /// The user chose Later for turning it on.
+  turnOnLater,
+
+  /// Access is on; waiting for the first alert. Every alert goes to To
+  /// review until the user confirms one.
+  firstPayment,
+
+  /// The first alert was confirmed: home says Kasho learned it, once.
+  learned,
+
+  /// Finished.
+  done,
 }

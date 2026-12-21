@@ -100,9 +100,7 @@ void main() {
     expect(popped, const Money.rupees(2754));
   });
 
-  testWidgets('reopened later: the earlier answer is selected', (
-    tester,
-  ) async {
+  testWidgets('reopened later: the earlier answer is selected', (tester) async {
     await open(tester, forSpending: const Money.rupees(5000));
     await done(tester);
     expect(popped, const Money.rupees(5000));

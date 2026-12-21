@@ -166,6 +166,7 @@ void main() {
     clock = DateTime(2026, 12, 1, 10);
     await tester.pumpWidget(
       KashoApp(
+        firstPaymentGuide: false,
         openDatabase: () => db,
         deleteDatabase: () async {},
         today: () => _today,
@@ -272,6 +273,7 @@ void main() {
     documents = FakeDocuments();
     await tester.pumpWidget(
       KashoApp(
+        firstPaymentGuide: false,
         openDatabase: () => db,
         deleteDatabase: () async {},
         today: () => _today,

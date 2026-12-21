@@ -14,6 +14,7 @@ import '../../domain/capture/account_resolver.dart';
 import '../../domain/capture/alert_anonymiser.dart';
 import '../../domain/capture/capture_mapper.dart';
 import '../../domain/capture/capture_repository.dart';
+import '../../domain/capture/capture_shape.dart';
 import '../../domain/capture/capture_text.dart';
 import '../../domain/capture/deduplicator.dart';
 import '../../domain/capture/fingerprint.dart';
@@ -325,6 +326,9 @@ final class CaptureService {
         final match = deduplicator.find(fp, recent);
         if (match != null) {
           final linked = await _merge(match.earlier, n, p, context);
+          if (linked != null) {
+            await _teach(match.earlier.transactionId, n, p, context);
+          }
           final stored = fp.linkedTo(match.earlier.transactionId, linked);
           await capture.record(stored);
           recent.add(stored);
@@ -357,6 +361,9 @@ final class CaptureService {
               partner: partner,
               fingerprint: stored,
             );
+            // Any question (a new wording, an unknown account): the
+            // user's answer also teaches the alert's kind.
+            if (reason != null) await _teach(primary.id, n, p, context);
             recent.add(stored);
             counts.saved++;
             counts.transactions.add(saved);
@@ -481,7 +488,27 @@ final class CaptureService {
       ownNames: {...own, if (name != null) comparableName(name)},
       salaryRemitters: await settings.salaryRemitters(),
       closedThrough: latest?.cycle.end,
+      learnedShapes: await settings.learnedShapes(),
+      reviewEverything:
+          await settings.firstPaymentStep() == FirstPaymentStep.firstPayment,
     );
+  }
+
+  /// Remembers that confirming [txnId] teaches [n]'s kind, when Kasho does
+  /// not know it yet (CEO 2026-12-21: each new kind of alert is reviewed
+  /// once).
+  Future<void> _teach(
+    String? txnId,
+    RawNotification n,
+    ParsedTransaction p,
+    CaptureContext context,
+  ) async {
+    final shape = captureShape(n, p);
+    if (txnId == null || shape == null) return;
+    if (context.learnedShapes.contains(shape) && !context.reviewEverything) {
+      return;
+    }
+    await settings.addPendingShape(txnId, shape);
   }
 
   /// A second alert for a saved payment. While the transaction still waits

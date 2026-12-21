@@ -398,6 +398,10 @@ final class CaptureReviewController {
         );
       }
       await _learn(item, answer, account);
+      await _learnKinds(t, answer);
+    }
+    if (answer == ReviewChoice.ignore) {
+      await settings.clearPendingShapes(t.id);
     }
     if (hold != null && hold.waiting) {
       await holds!.setCaptureHold(
@@ -413,6 +417,21 @@ final class CaptureReviewController {
     await capture.setReviewReason(t.id, null);
     if (partner != null) await capture.setReviewReason(partner.id, null);
     onChanged?.call();
+  }
+
+  /// CEO 2026-12-21: an alert confirmed as Kasho read it teaches its kind,
+  /// so later ones are added by themselves; the first one confirmed ends
+  /// the first-payment wait.
+  Future<void> _learnKinds(LedgerTransaction t, ReviewChoice answer) async {
+    if (answer.type == t.type) {
+      for (final shape in await settings.pendingShapes(t.id)) {
+        await settings.learnShape(shape);
+      }
+    }
+    await settings.clearPendingShapes(t.id);
+    if (await settings.firstPaymentStep() == FirstPaymentStep.firstPayment) {
+      await settings.setFirstPaymentStep(FirstPaymentStep.learned);
+    }
   }
 
   Future<void> _learn(
