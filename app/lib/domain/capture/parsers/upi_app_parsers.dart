@@ -30,11 +30,31 @@ AccountHint _hintIn(String flat) => AccountHint(
   ),
 );
 
+/// The sender a money-in title names ("KIRAN SAMPLE", "Money received –
+/// KIRAN SAMPLE"), or null when the title is the app's name or a status.
+String? _senderInTitle(String title) {
+  final name = title
+      .replaceFirst(
+        pattern(r'^\s*(?:money|payment)\s+received\s*[-–—:]\s*'),
+        '',
+      )
+      .trim();
+  if (name.isEmpty || pattern(r'[0-9₹]').hasMatch(name)) return null;
+  if (pattern(
+    r'\b(?:received|payment|paid|sent|google pay|gpay|phonepe|paytm|bhim|'
+    r'cred|upi|bank|alert|money)\b',
+  ).hasMatch(name)) {
+    return null;
+  }
+  return cleanPayee(name);
+}
+
 List<Template> _upiTemplates(String parserId) {
   // Null when the amount is unreadable or zero: the match is rejected.
   ParsedTransaction? build(
     RegExpMatch m,
     String flat,
+    RawNotification n,
     CaptureKind kind,
     TxnDirection direction,
   ) {
@@ -47,14 +67,16 @@ List<Template> _upiTemplates(String parserId) {
       confidence: Confidence.medium,
       parserId: parserId,
       account: _hintIn(flat),
-      payee: cleanPayee(groupOf(m, 'payee')),
+      payee:
+          cleanPayee(groupOf(m, 'payee')) ??
+          (direction == TxnDirection.credit ? _senderInTitle(n.title) : null),
       reference: referenceIn(flat),
     );
   }
 
   Template debit(String source) => Template(
     source,
-    (m, flat, n) => build(m, flat, CaptureKind.spend, TxnDirection.debit),
+    (m, flat, n) => build(m, flat, n, CaptureKind.spend, TxnDirection.debit),
   );
   Template credit(
     String source, [
@@ -62,7 +84,7 @@ List<Template> _upiTemplates(String parserId) {
     bool textOnly = false,
   ]) => Template(
     source,
-    (m, flat, n) => build(m, flat, kind, TxnDirection.credit),
+    (m, flat, n) => build(m, flat, n, kind, TxnDirection.credit),
     textOnly: textOnly,
   );
 
@@ -83,10 +105,39 @@ List<Template> _upiTemplates(String parserId) {
     // to …" payments, which would read it as the user paying "your bank
     // account". "You sent … to your …" stays a payment.
     credit(
-      '^(?!you\\b)(?<payee>[^\\s].*?) (?:has )?(?:sent|paid|transferred) '
+      '^(?!you\\b)(?!has\\b)(?<payee>[^\\s].*?) (?:has )?(?:sent|paid|transferred) '
       '$amt to your (?:bank )?(?:account|a/c|acc)',
       CaptureKind.income,
       true,
+    ),
+    // The sender's name in the title, the body starting with the verb:
+    // "Money received – KIRAN" / "has sent ₹50 to your bank account ...".
+    credit(
+      '^(?:has )?(?:sent|paid|transferred) $amt to your (?:bank )?'
+      '(?:account|a/c|acc)',
+      CaptureKind.income,
+      true,
+    ),
+    // Google Pay names the sender in the title and writes "Paid you ₹25" /
+    // "Sent you ₹25" (CEO device, 2026-12-21: read as a −₹25 payment while
+    // the bank SMS gave +₹25). "you" as the object is always money in.
+    credit(
+      '^(?:(?<payee>[^\\s].*?) )?(?:has )?(?:sent|paid|transferred) you $amt',
+      CaptureKind.income,
+      true,
+    ),
+    // "KIRAN sent ₹25 to you", "KIRAN paid ₹25 to you".
+    credit(
+      '^(?!you\\b)(?<payee>[^\\s].*?) (?:has )?(?:sent|paid|transferred) '
+      '$amt to you\\b(?!r)',
+      CaptureKind.income,
+      true,
+    ),
+    // "₹25 paid by KIRAN".
+    credit(
+      '$amt (?:was |has been )?(?:paid|sent) by '
+      r'(?!(?:your|card|debit|credit|upi|a/c|account|auto ?pay)\b)'
+      '(?<payee>.+?)$_end',
     ),
     // Jupiter: "₹1,000 credited to your Jupiter account from A KUMAR".
     credit(

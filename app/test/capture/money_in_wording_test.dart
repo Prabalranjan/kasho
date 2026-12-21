@@ -64,4 +64,89 @@ void main() {
     expect(outSms.direction, TxnDirection.debit);
     expect(outSms.amount, const Money.rupees(530));
   });
+
+  // CEO device, 2026-12-21: Google Pay names the sender in the title and
+  // writes "Paid you ₹25"; it was read as a −₹25 payment beside the bank
+  // SMS's +₹25. Every "you are the one paid" wording is money in.
+  group('you as the one paid is money in', () {
+    final cases = <(String, String, String, String?)>[
+      (
+        CapturePackages.googlePay,
+        'KIRAN SAMPLE',
+        'Paid you ₹25',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.googlePay,
+        'KIRAN SAMPLE',
+        'Sent you ₹25.00',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.googlePay,
+        'KIRAN SAMPLE',
+        'Paid you ₹25 · Tap to view',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.googlePay,
+        'Payment received',
+        'KIRAN SAMPLE paid you ₹25',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.phonePe,
+        'PhonePe',
+        'KIRAN SAMPLE sent ₹25 to you',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.phonePe,
+        'Money received – KIRAN SAMPLE',
+        'has sent ₹25 to your bank account Tamilnad Mercantile Bank -1234',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.paytm,
+        'Paytm',
+        'KIRAN SAMPLE paid ₹25 to you',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.paytm,
+        'Payment Received',
+        '₹25 paid by KIRAN SAMPLE',
+        'KIRAN SAMPLE',
+      ),
+      (
+        CapturePackages.samsungMessages,
+        'Messages',
+        'KIRAN SAMPLE paid you Rs.25',
+        null,
+      ),
+    ];
+    for (final (package, title, text, payee) in cases) {
+      test('$title | $text', () {
+        final t = read(package, text, title: title);
+        expect(t.direction, TxnDirection.credit);
+        expect(t.kind, CaptureKind.income);
+        expect(t.amount, const Money.rupees(25));
+        if (payee != null) expect(t.payee, payee);
+      });
+    }
+
+    test('your own payments stay payments', () {
+      for (final (package, text) in [
+        (CapturePackages.googlePay, 'You paid ₹25 to KIRAN SAMPLE'),
+        (CapturePackages.phonePe, 'Paid ₹25 to KIRAN SAMPLE'),
+        (CapturePackages.paytm, '₹25 sent to your friend KIRAN SAMPLE'),
+        (
+          CapturePackages.googleMessages,
+          'Rs.25 paid by your HDFC Bank card xx1234 at SHOP',
+        ),
+      ]) {
+        expect(read(package, text).direction, TxnDirection.debit, reason: text);
+      }
+    });
+  });
 }

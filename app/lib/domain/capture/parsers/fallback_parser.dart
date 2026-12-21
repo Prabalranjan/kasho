@@ -21,6 +21,13 @@ final _debitVerb = pattern(
 );
 final _creditVerb = pattern(r'\b(credited|received|deposited|refund(?:ed)?)\b');
 
+/// "you" as the one paid: "Paid you ₹25", "sent ₹25 to you", "paid by
+/// KIRAN". Money in, whatever verb comes first (CEO device, 2026-12-21).
+final _paidToYou = pattern(
+  r'\b(?:paid|sent|transferred) you\b|\bto you\b(?!r)|\b(?:paid|sent) by '
+  r'(?!(?:your|card|debit|credit|upi|a/c|account|net ?banking|auto ?pay)\b)',
+);
+
 /// Balances, limits and dues with their amount: "Avl Limit: INR
 /// 2,00,000.00", "Total due Rs 3,000". A bare "Amt Rs.250" is the payment
 /// itself, so `amt` only counts as part of a due or total phrase.
@@ -71,7 +78,8 @@ final class FallbackParser implements NotificationParser {
     final credit = _creditVerb.firstMatch(flat);
     if (debit == null && credit == null) return null;
     final isDebit =
-        credit == null || (debit != null && debit.start < credit.start);
+        !_paidToYou.hasMatch(flat) &&
+        (credit == null || (debit != null && debit.start < credit.start));
     return ParsedTransaction(
       kind: isDebit
           ? CaptureKind.spend
