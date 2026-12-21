@@ -79,6 +79,7 @@ object BackgroundCapture {
             val e = FlutterEngine(context)
             engine = e
             CaptureChannel(context, background = true).register(e.dartExecutor.binaryMessenger)
+            com.kashoapp.kasho.widgets.WidgetChannel(context).register(e.dartExecutor.binaryMessenger)
             MethodChannel(e.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
                 result.success(null)
                 if (call.method == "done") main.post { finish() }

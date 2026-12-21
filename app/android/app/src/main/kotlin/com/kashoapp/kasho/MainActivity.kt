@@ -13,6 +13,8 @@ import com.kashoapp.kasho.capture.KashoNotificationListener
 import com.kashoapp.kasho.security.BackupKeyChannel
 import io.flutter.embedding.android.FlutterFragmentActivity
 import com.kashoapp.kasho.reminders.ReminderChannel
+import com.kashoapp.kasho.widgets.WidgetChannel
+import android.content.Intent
 import io.flutter.embedding.engine.FlutterEngine
 
 /**
@@ -24,6 +26,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val documents = DocumentChannel(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A widget's "+ Add spend" (CEO 2026-12-21); Dart takes it on open.
+        WidgetChannel.noteLaunch(intent)
         super.onCreate(savedInstanceState)
         // App lock on: hidden from recents before the first frame.
         DocumentChannel.restoreSecure(this)
@@ -69,6 +73,14 @@ class MainActivity : FlutterFragmentActivity() {
         ReminderChannel(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
         // Passwordless backup key (WP 1e-05, ADR-0015).
         BackupKeyChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
+        // Home-screen widgets (CEO 2026-12-21).
+        WidgetChannel(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        // Kasho already open: Dart takes the tap when it resumes.
+        WidgetChannel.noteLaunch(intent)
+        super.onNewIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

@@ -22,6 +22,7 @@ import '../features/settings/settings_screen.dart';
 import '../platform/backup_key_bridge.dart';
 import '../platform/device_auth.dart';
 import '../platform/document_bridge.dart';
+import '../platform/widget_bridge.dart';
 import 'amount_privacy.dart';
 import 'appearance.dart';
 import 'backup/backup_key.dart';
@@ -38,6 +39,7 @@ import 'settings_controller.dart';
 import 'theme/kasho_motion.dart';
 import 'theme/kasho_theme.dart';
 import 'theme/kasho_tokens.dart';
+import 'widgets/home_widget_publisher.dart';
 
 /// Root widget of the Kasho app: opens the encrypted database (ADR-0003)
 /// and routes to setup or home (BLUEPRINT §6).
@@ -221,6 +223,20 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   StreamSubscription<void>? _captureChanges;
   StreamSubscription<void>? _captureElsewhere;
 
+  /// The home-screen widgets (CEO 2026-12-21), following home.
+  static const _widgetBridge = MethodChannelHomeWidgetBridge();
+  HomeWidgetPublisher? _widgets;
+
+  /// Bumped when a widget's "+ Add spend" opened Kasho: home opens the add
+  /// sheet.
+  final _addSpendRequests = ValueNotifier<int>(0);
+
+  /// Asks the widgets what opened the app, if anything.
+  Future<void> _takeWidgetAction() async {
+    final action = await _widgetBridge.takeLaunchAction();
+    if (action == 'add_spend' && mounted) _addSpendRequests.value++;
+  }
+
   /// "Lock Kasho" (WP 1e-02): while locked only the lock screen is built.
   late final AppLock _lock = AppLock(
     auth: widget.deviceAuth ?? LocalDeviceAuth(),
@@ -270,6 +286,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     }
     // Alerts queued while Kasho was in the background (ADR-0012 §2).
     _runCapture();
+    unawaited(_takeWidgetAction());
   }
 
   /// Starts automatic tracking once per database: drains the queue now,
@@ -334,6 +351,8 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lock.dispose();
+    _widgets?.stop();
+    _addSpendRequests.dispose();
     unawaited(_stopCapture());
     widget.appearance.follow(null, null);
     if (_stage case _Ready(:final home, :final privacy)) {
@@ -398,6 +417,11 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       }
       setState(() => _stage = _Ready(home, accounts, privacy));
       widget.appearance.follow(home, privacy);
+      (_widgets ??= HomeWidgetPublisher(
+        bridge: _widgetBridge,
+        settings: _services.settings,
+      )).follow(home);
+      unawaited(_takeWidgetAction());
       _startCapture();
     } on Object catch (e) {
       debugPrint('Kasho open failed: ${e.runtimeType}');
@@ -543,6 +567,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// ADR-0015). The "Kasho backup" credential in Google Password Manager is
   /// left alone: it is the user's key to their old backup files.
   Future<void> _reset() async {
+    // Erased: the widgets stop showing anything of the old data.
+    _widgets?.stop();
+    _widgets = null;
+    unawaited(_widgetBridge.update(const {'day': ''}));
     final old = _stage;
     setState(() => _stage = const _Starting());
     final services = _servicesOrNull;
@@ -658,6 +686,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       onOpenSettings: _openSettings,
       onRefreshPayments: _refreshPayments,
       onEditPlan: () => _editPlan(home, privacy),
+      addSpendRequests: _addSpendRequests,
       guide: kashoDemo || !widget.firstPaymentGuide
           ? null
           : FirstPaymentGuide(

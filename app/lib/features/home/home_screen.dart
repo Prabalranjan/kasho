@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,8 +65,13 @@ class HomeScreen extends StatefulWidget {
     this.onRefreshPayments,
     this.onEditPlan,
     this.guide,
+    this.addSpendRequests,
     super.key,
   });
+
+  /// Changes when a home-screen widget's "+ Add spend" opened Kasho: opens
+  /// the add sheet (CEO 2026-12-21).
+  final ValueListenable<int>? addSpendRequests;
 
   /// The first-payment guide (CEO 2026-12-21); none in tests and the demo.
   final FirstPaymentGuide? guide;
@@ -188,11 +194,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.controller.addListener(_onHomeChanged);
     widget.controller.opened();
     WidgetsBinding.instance.addPostFrameCallback((_) => _runGuide());
+    widget.addSpendRequests?.addListener(_onAddSpendRequest);
+  }
+
+  void _onAddSpendRequest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _addSpend();
+    });
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onHomeChanged);
+    widget.addSpendRequests?.removeListener(_onAddSpendRequest);
     _refill.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (widget.privacy == null) _privacy.dispose();
