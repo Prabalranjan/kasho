@@ -16,6 +16,7 @@ import '../../domain/persona/rupee_format.dart';
 import '../common/components/components.dart';
 import '../common/dates.dart';
 import 'day_entries.dart';
+import 'fuel_tank.dart';
 
 /// A titled glass card.
 class HomeCard extends StatelessWidget {
@@ -72,6 +73,20 @@ class WeekCard extends StatelessWidget {
 
   static const _barHeight = 64.0;
 
+  /// The day's tank colour (CEO 2026-12-21, as on the widgets): green when
+  /// the day was easy, yellow and orange as it filled, red when it went
+  /// over; the selected day full strength, the others softer. Neutral while
+  /// amounts are hidden (like the tank) or when the day had no limit.
+  Color _barColour(KashoTokens t, DaySpend d) {
+    final used = d.used;
+    final selectedDay = d.date == selected;
+    if (hidden || used == null) {
+      return selectedDay ? t.accent : t.textSecondary.withValues(alpha: 0.45);
+    }
+    final shade = fuelShade(used);
+    return selectedDay ? shade : shade.withValues(alpha: 0.8);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = KashoTokens.of(context);
@@ -125,9 +140,7 @@ class WeekCard extends StatelessWidget {
                                   ? 6
                                   : 4 + (_barHeight - 4) * d.spent.paise / top,
                               decoration: BoxDecoration(
-                                color: d.date == selected
-                                    ? t.accent
-                                    : t.textSecondary.withValues(alpha: 0.45),
+                                color: _barColour(t, d),
                                 borderRadius: BorderRadius.circular(
                                   KashoTokens.rPill,
                                 ),

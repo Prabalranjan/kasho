@@ -21,11 +21,19 @@ class WidgetChannel(private val context: Context) : MethodChannel.MethodCallHand
         when (call.method) {
             "update" -> {
                 val json = call.arguments as? String
-                if (json != null) {
-                    KashoWidgets.save(context, json)
-                    KashoWidgets.refreshAll(context)
-                }
                 result.success(null)
+                // Drawing the tank and bars takes the main thread long
+                // enough to stutter an animation: do it on a worker.
+                if (json != null) {
+                    KashoWidgets.worker.execute {
+                        try {
+                            KashoWidgets.save(context, json)
+                            KashoWidgets.refreshAll(context)
+                        } catch (e: Exception) {
+                            // A widget that can't draw never breaks the app.
+                        }
+                    }
+                }
             }
             "takeLaunchAction" -> {
                 val action = pendingAction

@@ -206,6 +206,22 @@ final class KashoSettings {
   Future<void> setHideAmounts(bool hide) => store.write(_hideAmounts, '$hide');
 
   static const _widgetAmounts = 'widget_show_amounts';
+  static const _widgetLine = 'widget_line';
+
+  /// The purse line the widgets show and what it was picked for (a day and
+  /// today's spend): the widgets keep one line until either changes, so
+  /// their text doesn't change on every open (CEO 2026-12-21).
+  Future<({String key, String text})?> widgetLine() async {
+    final raw = await store.read(_widgetLine);
+    if (raw == null) return null;
+    final at = raw.indexOf('\n');
+    if (at < 0) return null;
+    return (key: raw.substring(0, at), text: raw.substring(at + 1));
+  }
+
+  /// Remembers [text] as the widgets' line for [key].
+  Future<void> setWidgetLine(String key, String text) =>
+      store.write(_widgetLine, '$key\n$text');
 
   /// Whether the home-screen widgets show amounts (CEO 2026-12-21: off by
   /// default; anyone can see a home screen).
