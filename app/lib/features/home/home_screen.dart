@@ -490,6 +490,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// The spending floor cut a goal this cycle (CEO ruling 2026-12-21,
+  /// B-07): say so once. Public name only (D13); no amount while hidden.
+  void _tellGoalCapCut() {
+    final cut = widget.controller.takeGoalCapCut();
+    if (cut == null) return;
+    final less = _privacy.hidden ? 'less' : '${formatRupeesUp(cut.less)} less';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showPopMessage(
+        context,
+        'Your goals ask for more than this month can spare, so '
+        '${cut.label} gets $less and your days stay funded. You can lower '
+        'it or move its date.',
+      );
+    });
+  }
+
   bool get snapshotHasMoneyInQuestion => switch (widget.controller.state) {
     HomeReady(:final snapshot) => snapshot.moneyInQuestion != null,
     _ => false,
@@ -527,6 +544,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onHomeChanged() {
     _tellChangedMonths();
+    _tellGoalCapCut();
     _openFirstAlert();
     _offerMoneyIn();
     _offerRaise();

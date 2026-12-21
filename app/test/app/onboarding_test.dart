@@ -122,11 +122,13 @@ void main() {
 
     test('a low balance means a small, honest number', () async {
       final s = (await setUpOn(PersonaA.dec(25), bank: 10000)).snapshot;
-      expect(s.day.allowance, Money.zero);
+      // B-07 ruling (2026-12-21): savings get at most half of what is left
+      // after bills, so the days keep a small number instead of ₹0.
+      expect(s.day.allowance.isPositive, isTrue);
       expect(
         s.budget.goalPlan.allocations.single.isUnderfunded,
         isTrue,
-        reason: 'savings get what is left, never more',
+        reason: 'savings get at most half of what is left, never more',
       );
     });
 

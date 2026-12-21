@@ -27,6 +27,7 @@ import '../domain/repositories.dart';
 import 'budget_input_assembler.dart';
 import 'capture/capture_review_controller.dart';
 import 'capture/ledger_copy.dart';
+import 'goal_capacity.dart';
 import 'home_view.dart';
 import 'kasho_settings.dart';
 import 'onboarding.dart';
@@ -338,6 +339,17 @@ final class HomeController extends ChangeNotifier {
     final result = [..._changedMonths];
     _changedMonths.clear();
     return result;
+  }
+
+  GoalCapCut? _capCut;
+  String? _capNoted;
+
+  /// The goal the spending floor cut this cycle (B-07 ruling), once per
+  /// cycle and goal, then forgotten: home says so once.
+  GoalCapCut? takeGoalCapCut() {
+    final cut = _capCut;
+    _capCut = null;
+    return cut;
   }
 
   @override
@@ -1132,6 +1144,19 @@ final class HomeController extends ChangeNotifier {
       'goals',
       () => _goalProgress(cycle, budget),
     );
+    // B-07: when the spending floor cuts a goal, home says so once a cycle.
+    await _orNull('goal cap', () async {
+      final cut = GoalCapCut.of(budget, [
+        for (final g in goalStandings) g.goal,
+      ]);
+      final key = cut == null ? null : '${cycle.start}|${cut.goal.id}';
+      if (key == null || key == _capNoted) return null;
+      _capNoted = key;
+      if (await settings?.goalCapNoteShown() == key) return null;
+      await settings?.setGoalCapNoteShown(key);
+      _capCut = cut;
+      return null;
+    });
     final plan = await _orNull('plan', () async {
       final store = settings?.store;
       return store == null ? null : PlanStore(store).activeOn(day, cycle);
