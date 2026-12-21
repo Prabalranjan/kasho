@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasho/app/theme/kasho_motion.dart';
 import 'package:kasho/app/theme/kasho_theme.dart';
+import 'package:kasho/app/theme/kasho_tokens.dart';
 import 'package:kasho/domain/persona/persona.dart';
 import 'package:kasho/features/common/components/components.dart';
 import 'package:material_ui/material_ui.dart';
@@ -229,5 +230,34 @@ void main() {
       voiceText('Goal smash: 🎁!', language: PurseLanguage.tamlish),
       'Goal smash: unga surprise!',
     );
+  });
+
+  testWidgets('field message: caption, warning and error tones; a warning '
+      'or error scrolls itself into view (CEO 2026-12-22)', (tester) async {
+    const t = KashoTokens.light;
+    Future<Color?> colourOf(FieldTone tone) async {
+      await tester.pumpWidget(
+        host(
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 2000),
+                FieldMessage('Note', tone: tone, textKey: const Key('m')),
+              ],
+            ),
+          ),
+          reduce: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<Text>(find.byKey(const Key('m'))).style?.color;
+    }
+
+    expect(await colourOf(FieldTone.caption), t.textSecondary);
+    expect(find.byKey(const Key('m')).hitTestable(), findsNothing);
+    expect(await colourOf(FieldTone.warning), t.caution);
+    expect(find.byKey(const Key('m')).hitTestable(), findsOneWidget);
+    expect(await colourOf(FieldTone.error), t.attention);
+    expect(find.byKey(const Key('m')).hitTestable(), findsOneWidget);
   });
 }

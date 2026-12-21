@@ -770,6 +770,121 @@ class KashoTextField extends StatelessWidget {
   }
 }
 
+/// How a [FieldMessage] reads.
+enum FieldTone {
+  /// A quiet hint (secondary text); stays where it is.
+  caption,
+
+  /// Allowed, but worth knowing ([KashoTokens.caution]); shown into view.
+  warning,
+
+  /// Blocks Save ([KashoTokens.attention]); shown into view.
+  error,
+}
+
+/// A message that belongs to one field in a sheet (CEO 2026-12-22): a
+/// caption, a warning or a validation error ([FieldTone]), placed directly
+/// under its field, with optional one-tap [actions] (chips) beside it. One
+/// slot per field: the error or warning takes the caption's place.
+///
+/// When a warning or error first appears or its wording changes, the message (and
+/// its actions) scrolls itself into view with the least movement
+/// ([RenderObject.showOnScreen], `standard` motion), so it is never left
+/// below the fold or behind the keyboard: [KashoSheet] already keeps its
+/// scrolling child above the keyboard. Screen readers hear it once (live
+/// region).
+class FieldMessage extends StatefulWidget {
+  /// Creates the message.
+  const FieldMessage(
+    this.text, {
+    this.tone = FieldTone.error,
+    this.actions = const [],
+    this.textKey,
+    super.key,
+  });
+
+  /// The words.
+  final String text;
+
+  /// Caption, warning or error.
+  final FieldTone tone;
+
+  /// One-tap fixes shown right under the words.
+  final List<Widget> actions;
+
+  /// Key for the [Text] (tests read the words through it).
+  final Key? textKey;
+
+  @override
+  State<FieldMessage> createState() => _FieldMessageState();
+}
+
+class _FieldMessageState extends State<FieldMessage> {
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(FieldMessage old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text || old.tone != widget.tone) _reveal();
+  }
+
+  void _reveal() {
+    if (widget.tone == FieldTone.caption) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.findRenderObject()?.showOnScreen(
+        duration: KashoMotion.of(context).standard,
+        curve: KashoMotion.emphasized,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = KashoTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: KashoTokens.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: widget.tone != FieldTone.caption,
+            child: Text(
+              widget.text,
+              key: widget.textKey,
+              style: switch (widget.tone) {
+                FieldTone.caption => KashoType.caption.copyWith(
+                  color: t.textSecondary,
+                ),
+                FieldTone.warning => KashoType.callout.copyWith(
+                  color: t.caution,
+                ),
+                FieldTone.error => KashoType.callout.copyWith(
+                  color: t.attention,
+                ),
+              },
+            ),
+          ),
+          if (widget.actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: KashoTokens.s2),
+              child: Wrap(
+                spacing: KashoTokens.s2,
+                runSpacing: KashoTokens.s2,
+                children: widget.actions,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Frosted glass (ui-direction v3 §3): one backdrop blur, a translucent
 /// tonal fill and a 1 dp edge. Use one per card or sheet, never inside a
 /// scrolling row (each blur is a full-screen read of what is behind).
