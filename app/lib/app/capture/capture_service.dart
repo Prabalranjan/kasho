@@ -89,6 +89,14 @@ final class CaptureRunResult {
 }
 
 /// Drains, parses, dedups and saves captured notifications.
+/// Captured types held when paid before setup finished (B-26, B-67).
+const _beforeSetupTypes = {
+  TxnType.spend,
+  TxnType.income,
+  TxnType.salary,
+  TxnType.refund,
+};
+
 final class CaptureService {
   /// Creates the service.
   CaptureService({
@@ -372,7 +380,7 @@ final class CaptureService {
     }
   }
 
-  /// Whether the captured spend [t] must wait in To review instead of
+  /// Whether the captured payment or money in [t] must wait in To review instead of
   /// counting (B-26): paid on the first day before setup finished at
   /// [setupAt] (setup's numbers have it), or the same payment as a spend
   /// typed by hand ([findSamePayment]). It is never dropped: it is saved
@@ -384,16 +392,19 @@ final class CaptureService {
     CaptureContext context,
     DateTime? setupAt,
   ) async {
-    if (t.direction != TxnDirection.debit || t.type != TxnType.spend) {
-      return null;
-    }
-    if (setupAt != null &&
+    // Money in too (B-67, CEO 2026-12-21): a delayed alert for income that
+    // arrived before setup finished is already in the balance entered.
+    if (_beforeSetupTypes.contains(t.type) &&
+        setupAt != null &&
         t.date == context.trackingStart &&
         t.timestamp.isBefore(setupAt)) {
       return (
         CaptureHold(reason: HoldReason.beforeSetup, origin: reason),
         ReviewReason.beforeSetup,
       );
+    }
+    if (t.direction != TxnDirection.debit || t.type != TxnType.spend) {
+      return null;
     }
     final day = await transactions.between(t.date, t.date);
     // A typed spend with its alert (matched, or held against one waiting

@@ -6,6 +6,7 @@ import '../../domain/repositories.dart';
 import '../database/converters.dart';
 import '../database/kasho_database.dart';
 import '../mappers.dart';
+import 'drift_cycle_close_repository.dart';
 
 /// Drift implementation of [TransactionRepository].
 ///
@@ -72,7 +73,12 @@ final class DriftTransactionRepository implements TransactionRepository {
   @override
   Future<void> upsert(LedgerTransaction txn) {
     validateTransaction(txn);
-    return _db.into(_db.transactions).insertOnConflictUpdate(txn.toCompanion());
+    return _db.transaction(() async {
+      await _markStale([txn]);
+      await _db
+          .into(_db.transactions)
+          .insertOnConflictUpdate(txn.toCompanion());
+    });
   }
 
   /// Inserts both legs of a transfer in one database transaction
@@ -96,6 +102,7 @@ final class DriftTransactionRepository implements TransactionRepository {
       throw ArgumentError('Transfer legs must have opposite directions');
     }
     return _db.transaction(() async {
+      await _markStale([a, b]);
       final table = _db.into(_db.transactions);
       await table.insertOnConflictUpdate(a.toCompanion());
       await table.insertOnConflictUpdate(b.toCompanion());
@@ -114,8 +121,56 @@ final class DriftTransactionRepository implements TransactionRepository {
     )..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) return;
     final ids = [id, ?row.transferPairId];
+    await _markStaleOn([
+      for (final r in await (_db.select(
+        _db.transactions,
+      )..where((t) => t.id.isIn(ids))).get())
+        r.date,
+    ]);
     await (_db.delete(_db.transactions)..where((t) => t.id.isIn(ids))).go();
   });
+
+  /// ADR-0016 §1: a write dated in a closed cycle (the new date, or the
+  /// old one of an edit) marks the oldest such cycle stale, so the next
+  /// catch-up re-closes it. Nothing is recomputed here.
+  Future<void> _markStale(List<LedgerTransaction> txns) async {
+    final ids = [for (final t in txns) t.id];
+    final old = await (_db.select(
+      _db.transactions,
+    )..where((t) => t.id.isIn(ids))).get();
+    await _markStaleOn([
+      for (final t in txns) t.date,
+      for (final r in old) r.date,
+    ]);
+  }
+
+  Future<void> _markStaleOn(List<CalendarDate> days) async {
+    if (days.isEmpty) return;
+    final day = days.reduce((a, b) => a.isBefore(b) ? a : b);
+    final close =
+        await (_db.select(_db.cycleCloses)
+              ..where((c) => c.cycleEnd.isBiggerOrEqualValue(_dates.toSql(day)))
+              ..orderBy([(c) => OrderingTerm.asc(c.cycleStart)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (close == null) return;
+    const key = DriftCycleCloseRepository.staleFromKey;
+    final current = await (_db.select(
+      _db.settings,
+    )..where((s) => s.key.equals(key))).getSingleOrNull();
+    if (current != null &&
+        !close.cycleStart.isBefore(parseIsoCalendarDate(current.value))) {
+      return;
+    }
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(
+            key: key,
+            value: _dates.toSql(close.cycleStart),
+          ),
+        );
+  }
 
   static List<LedgerTransaction> _toDomain(List<TransactionRow> rows) => [
     for (final row in rows) row.toDomain(),

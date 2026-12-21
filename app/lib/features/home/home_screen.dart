@@ -349,7 +349,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// A late entry re-closed a month (ADR-0016 §6): say so once. No amounts,
+  /// so it is safe while amounts are hidden.
+  void _tellChangedMonths() {
+    final months = widget.controller.takeChangedMonths();
+    if (months.isEmpty) return;
+    final first = months.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showPopMessage(
+        context,
+        'A late entry changed the month from ${formatDay(first.start)}. '
+        'What it carried into this month is updated.',
+      );
+    });
+  }
+
   void _onHomeChanged() {
+    _tellChangedMonths();
     _offerRaise();
     _dayCache.clear();
     _pastCache.clear();

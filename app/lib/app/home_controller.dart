@@ -303,6 +303,16 @@ final class HomeController extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
 
+  final _changedMonths = <Cycle>[];
+
+  /// Closed months a late entry changed since the last call (ADR-0016 §6),
+  /// oldest first, then forgotten: home says so once.
+  List<Cycle> takeChangedMonths() {
+    final result = [..._changedMonths];
+    _changedMonths.clear();
+    return result;
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -984,6 +994,9 @@ final class HomeController extends ChangeNotifier {
   Future<HomeSnapshot> _load() async {
     final day = today();
     await closeService.catchUp(day);
+    for (final c in await closeService.takeChanged()) {
+      _changedMonths.add(c.after.cycle);
+    }
     final cycle = calendar.cycleContaining(day);
     final input = await assembler.load(cycle);
     final budget = engine.cycleBudget(input, day);
