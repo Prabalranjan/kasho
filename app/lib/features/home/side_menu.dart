@@ -534,13 +534,22 @@ Widget goalsPage({
       restored: 'Goal restored',
     );
 
+    // B-07 warn and allow: the sheet shows what the goal does to today.
+    Future<GoalCapacity> capacityFor({Goal? editing}) async => GoalCapacity.of(
+      s.budget,
+      today: controller.today(),
+      limitNow: s.day.allowance,
+      preview: await controller.goalLimitPreview(),
+      editing: editing,
+    );
+
     Future<void> add() async {
+      final capacity = await capacityFor();
+      if (!context.mounted) return;
       final form = await showKashoSheet<GoalForm>(
         context: context,
-        builder: (_) => GoalSheet(
-          today: controller.today(),
-          capacity: GoalCapacity.of(s.budget, calendar: controller.calendar),
-        ),
+        builder: (_) =>
+            GoalSheet(today: controller.today(), capacity: capacity),
       );
       if (form == null) return;
       await change(
@@ -559,19 +568,13 @@ Widget goalsPage({
           ? goal.recurringAmount
           : (goal.targetMax ?? goal.targetMin);
       // B-07: the room it has leaves its own need out.
-      final standing = s.goals.where((g) => g.goal.id == goal.id).firstOrNull;
+      final capacity = await capacityFor(editing: goal);
+      if (!context.mounted) return;
       final form = await showKashoSheet<GoalForm>(
         context: context,
         builder: (_) => GoalSheet(
           today: controller.today(),
-          capacity: GoalCapacity.of(
-            s.budget,
-            calendar: controller.calendar,
-            editingId: goal.id,
-            savedBefore: standing == null
-                ? Money.zero
-                : standing.setAside - standing.plannedThisMonth,
-          ),
+          capacity: capacity,
           initial: GoalForm(
             name: goal.name,
             amount: amount ?? Money.zero,

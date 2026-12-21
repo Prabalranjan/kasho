@@ -341,17 +341,6 @@ final class HomeController extends ChangeNotifier {
     return result;
   }
 
-  GoalCapCut? _capCut;
-  String? _capNoted;
-
-  /// The goal the spending floor cut this cycle (B-07 ruling), once per
-  /// cycle and goal, then forgotten: home says so once.
-  GoalCapCut? takeGoalCapCut() {
-    final cut = _capCut;
-    _capCut = null;
-    return cut;
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -726,6 +715,19 @@ final class HomeController extends ChangeNotifier {
   Future<void> _reprice() async {
     await snapshots.forget(today());
     await refresh();
+  }
+
+  /// Works out today's limit as it would be re-priced with a draft goal
+  /// saved (B-07 "warn and allow", decision log 2026-12-22): the goal
+  /// sheet's warning shows the exact number. Saving a goal forgets today's
+  /// snapshot and refreshes (`GoalsEditor`), so this is [todayLimit] over
+  /// the stored input with the draft in place of the goal with its id, or
+  /// added. Loads the input once; the returned function is pure.
+  Future<GoalLimitPreview> goalLimitPreview() async {
+    final day = today();
+    final input = await assembler.load(calendar.cycleContaining(day));
+    return (Goal draft) =>
+        todayLimit(engine, withDraftGoal(input, draft), day).limit;
   }
 
   /// [day] as it went (CEO 2026-12-16): its limit as shown that day and
@@ -1144,19 +1146,6 @@ final class HomeController extends ChangeNotifier {
       'goals',
       () => _goalProgress(cycle, budget),
     );
-    // B-07: when the spending floor cuts a goal, home says so once a cycle.
-    await _orNull('goal cap', () async {
-      final cut = GoalCapCut.of(budget, [
-        for (final g in goalStandings) g.goal,
-      ]);
-      final key = cut == null ? null : '${cycle.start}|${cut.goal.id}';
-      if (key == null || key == _capNoted) return null;
-      _capNoted = key;
-      if (await settings?.goalCapNoteShown() == key) return null;
-      await settings?.setGoalCapNoteShown(key);
-      _capCut = cut;
-      return null;
-    });
     final plan = await _orNull('plan', () async {
       final store = settings?.store;
       return store == null ? null : PlanStore(store).activeOn(day, cycle);

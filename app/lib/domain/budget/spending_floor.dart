@@ -1,17 +1,21 @@
-/// The spending floor: goals may take only part of what is left after bills
-/// (CEO ruling 2026-12-21, backlog B-07; BLUEPRINT decision log).
+/// The spending floor: the share of what is left after bills Kasho keeps
+/// safe for daily spending (backlog B-07; CEO rulings 2026-12-21 and
+/// 2026-12-22, BLUEPRINT decision log).
 ///
 /// Testers kept seeing a ₹0 limit because goals were handed everything left
-/// after bills. Now at least [spendingFloorShare]% of that money stays for
-/// daily spending each cycle, and goals together may take at most the rest
-/// ([goalCapFor]). Pure Dart, integer paise.
+/// after bills. The 2026-12-21 ruling capped goals at the other half; the
+/// 2026-12-22 ruling ("warn and allow") replaced the cap: goals the user
+/// accepts get their money, and the goal sheet warns when a goal pushes the
+/// day below this level. The engine does not use it. Pure Dart, integer
+/// paise.
 library;
 
 import '../../core/money.dart';
 
-/// Percent of what is left after bills each cycle that always stays for
-/// daily spending (CEO ruling 2026-12-21, B-07: "at least half"). Goals may
-/// take at most `100 − spendingFloorShare` percent. Change it here only.
+/// Percent of what is left after bills each cycle that Kasho keeps safe for
+/// daily spending (B-07: "at least half"); goals beyond the other
+/// `100 − spendingFloorShare` percent get a warning, not a refusal
+/// (2026-12-22). Change it here only.
 ///
 /// A whole percent, not a fraction, so money math stays in integer paise
 /// (ADR-0004), like `salaryTopUpShare`.
@@ -26,7 +30,8 @@ Money freeAfterBills({
   required Money openingLiabilities,
 }) => income - fixedCostReserve - openingLiabilities;
 
-/// The most all goals together may receive in a cycle (B-07 ruling):
+/// The goal half: what goals together may take in a cycle while the days
+/// keep the safe level (B-07):
 /// `floor(freeAfterBills × (100 − floorShare) ÷ 100)`, never negative.
 ///
 /// [floorShare] is clamped to 0…100.

@@ -1,5 +1,5 @@
-// The goal sheet keeps goals inside the spending floor (CEO ruling
-// 2026-12-21, B-07). Synthetic numbers.
+// The goal sheet warns but never blocks (B-07; CEO ruling 2026-12-22 "warn
+// and allow"). Synthetic numbers.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasho/app/goal_capacity.dart';
@@ -7,7 +7,6 @@ import 'package:kasho/app/theme/kasho_theme.dart';
 import 'package:kasho/core/calendar_date.dart';
 import 'package:kasho/core/money.dart';
 import 'package:kasho/domain/budget/cycle.dart';
-import 'package:kasho/domain/budget/salary_cycle_calendar.dart';
 import 'package:kasho/features/common/components/components.dart';
 import 'package:kasho/features/goals/goal_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,12 +15,20 @@ Money rs(int r) => Money.rupees(r);
 
 final today = CalendarDate(2026, 12, 10);
 
+/// Today's limit is ₹1,500; each rupee a month of a goal takes ₹0.10 off
+/// it (a stand-in for the engine, which `goal_capacity_test` covers).
 GoalCapacity capacity({int others = 20000}) => GoalCapacity(
   freeAfterBills: rs(60000),
   goalCap: rs(30000),
   othersNeed: rs(others),
   cycle: Cycle(start: CalendarDate(2026, 12, 5), end: CalendarDate(2027, 1, 4)),
-  calendar: const SalaryCycleCalendar(salaryDay: 5),
+  today: today,
+  limitNow: rs(1500),
+  preview: (g) {
+    final monthly = g.recurringAmount ?? g.targetMax!.floorDiv(4);
+    final after = rs(1500) - monthly.floorDiv(10);
+    return after.isNegative ? Money.zero : after.floorToRupee();
+  },
 );
 
 void main() {
@@ -68,92 +75,55 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String errorText(WidgetTester tester) =>
-      tester.widget<Text>(find.byKey(const Key('goal-error'))).data!;
+  String note(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const Key('goal-cap'))).data!;
 
-  testWidgets('shows the cap under the amount', (tester) async {
+  testWidgets('shows what fits under the amount', (tester) async {
     await open(tester, capacity());
     expect(
-      find.text(
-        'You can save up to ₹10,000 a month — keeps about ₹967 a day for '
-        'spending',
-      ),
-      findsOneWidget,
+      note(tester),
+      'You can save up to ₹10,000 a month and keep about ₹967 a day',
     );
   });
 
-  testWidgets('a monthly goal above the cap is not saved; "Use ₹X" fixes it', (
-    tester,
-  ) async {
+  testWidgets('a goal below the safe level warns as you type and still '
+      'saves', (tester) async {
     await open(tester, capacity());
     await tester.tap(find.text('Every month'));
     await tester.pumpAndSettle();
-    await fill(tester, 'Car', '15000');
+    await fill(tester, 'Car', '9000');
+    expect(
+      note(tester),
+      'This lowers your daily spend from ₹1,500 to ₹600, below the ₹967 a '
+      'day Kasho keeps safe. You can still save it.',
+    );
     await save(tester);
-    expect(popped, isNull);
-    expect(errorText(tester), 'Up to ₹10,000 a month keeps your days funded');
-    expect(find.text('Use ₹10,000'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('goal-fix-0')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('goal-error')), findsNothing);
-    await save(tester);
-    expect(popped?.amount, rs(10000));
+    expect(popped?.amount, rs(9000));
     expect(popped?.deadline, isNull);
   });
 
-  testWidgets('a target by a date above the cap offers a later date or a '
-      'smaller target', (tester) async {
+  testWidgets('₹0 is said plainly; still saves', (tester) async {
     await open(tester, capacity());
-    // The date wheel starts at 31 Mar 2027: 4 salaries (Dec … Mar).
-    await fill(tester, 'Trip', '50000');
-    await save(tester);
-    expect(popped, isNull);
-    expect(
-      errorText(tester),
-      'That needs ₹12,500 a month. Up to ₹10,000 a month keeps your days '
-      'funded',
-    );
-    expect(find.text('Move to 5 Apr 2027'), findsOneWidget);
-    expect(find.text('Use ₹40,000'), findsOneWidget);
-
-    await tester.tap(find.text('Use ₹40,000'));
+    await tester.tap(find.text('Every month'));
     await tester.pumpAndSettle();
+    await fill(tester, 'Car', '20000');
+    expect(note(tester), contains('to ₹0 for the rest of this month'));
     await save(tester);
-    expect(popped?.amount, rs(40000));
+    expect(popped?.amount, rs(20000));
+  });
+
+  testWidgets('goals already over the half: a ₹10 goal is saved', (
+    tester,
+  ) async {
+    await open(tester, capacity(others: 40500));
+    expect(note(tester), contains('Your goals already ask ₹40,500 a month'));
+    await fill(tester, 'Tiny', '10');
+    await save(tester);
+    expect(popped?.amount, rs(10));
     expect(popped?.deadline, CalendarDate(2027, 3, 31));
   });
 
-  testWidgets('"Move to" sets the earliest date that fits', (tester) async {
-    await open(tester, capacity());
-    await fill(tester, 'Trip', '50000');
-    await save(tester);
-    await tester.tap(find.text('Move to 5 Apr 2027'));
-    await tester.pumpAndSettle();
-    await save(tester);
-    expect(popped?.amount, rs(50000));
-    expect(popped?.deadline, CalendarDate(2027, 4, 5));
-  });
-
-  testWidgets('no room left: says why and offers no fix', (tester) async {
-    await open(tester, capacity(others: 30000));
-    expect(
-      find.text(
-        'Bills and your current goals already use the savings share of '
-        'this month',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Every month'));
-    await tester.pumpAndSettle();
-    await fill(tester, 'Car', '500');
-    await save(tester);
-    expect(popped, isNull);
-    expect(errorText(tester), contains('Lower another goal first'));
-    expect(find.byKey(const Key('goal-fix-0')), findsNothing);
-  });
-
-  testWidgets('without a capacity nothing is capped', (tester) async {
+  testWidgets('without a capacity there is no line', (tester) async {
     await open(tester, null);
     expect(find.byKey(const Key('goal-cap')), findsNothing);
     await tester.tap(find.text('Every month'));

@@ -205,16 +205,6 @@ final class KashoSettings {
   /// Remembers [hide] for [hideAmounts].
   Future<void> setHideAmounts(bool hide) => store.write(_hideAmounts, '$hide');
 
-  static const _goalCapNote = 'goal_cap_note_shown';
-
-  /// The last spending-floor note home showed (B-07), as
-  /// `cycleStart|goalId`; null when never.
-  Future<String?> goalCapNoteShown() => store.read(_goalCapNote);
-
-  /// Remembers [key] for [goalCapNoteShown].
-  Future<void> setGoalCapNoteShown(String key) =>
-      store.write(_goalCapNote, key);
-
   static const _widgetAmounts = 'widget_show_amounts';
   static const _widgetLine = 'widget_line';
 
