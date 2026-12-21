@@ -80,41 +80,25 @@ void main() {
     );
   });
 
-  test('B-07: when the spending floor cuts a goal, home is told once a '
-      'cycle', () async {
+  test('B-07 warn and allow: the goal sheet preview is the limit saving the '
+      'goal gives', () async {
+    today = PersonaA.dec(20);
     await home.refresh();
-    expect(home.takeGoalCapCut(), isNull, reason: 'Savings fits the cap');
-
-    // ₹63,754 left after bills: goals may take ₹31,877; they ask ₹42,000.
-    await services.goals.upsert(
-      Goal(
-        id: 'car',
-        name: 'Secret car',
-        kind: GoalKind.recurring,
-        priority: 2,
-        createdOn: PersonaA.dec(5),
-        recurringAmount: rs(30000),
-        isSurprise: true,
-      ),
+    final preview = await home.goalLimitPreview();
+    final draft = Goal(
+      id: 'goal-new',
+      name: 'Car',
+      kind: GoalKind.recurring,
+      priority: 9,
+      createdOn: today,
+      recurringAmount: rs(30000),
     );
+    final expected = preview(draft);
+    expect(expected, lessThan(ready().day.allowance));
+    await services.goals.upsert(draft);
     await services.snapshots.forget(today);
     await home.refresh();
-    expect(ready().day.allowance, rs(1028), reason: 'floor(31,877 ÷ 31)');
-    final cut = home.takeGoalCapCut();
-    expect(cut?.goal.id, 'car');
-    expect(cut?.less, rs(10123), reason: '30,000 − (31,877 − 12,000)');
-    expect(cut?.label, 'Surprise', reason: 'D13');
-    expect(home.takeGoalCapCut(), isNull, reason: 'taken once');
-
-    await home.refresh();
-    expect(home.takeGoalCapCut(), isNull, reason: 'once a cycle');
-    final again = services.home(
-      profile,
-      today: () => today,
-      now: () => DateTime.utc(today.year, today.month, today.day, 12),
-    );
-    await again.refresh();
-    expect(again.takeGoalCapCut(), isNull, reason: 'remembered in settings');
+    expect(ready().day.allowance, expected, reason: 'exactly what it showed');
   });
 
   test('day 1 shows the golden ₹1,669 and saves it for the day', () async {

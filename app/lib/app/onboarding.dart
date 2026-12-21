@@ -168,6 +168,11 @@ abstract final class OnboardingIds {
   static const setupAccounts = {bank, cash};
 }
 
+/// True when [id] is a yearly-bill pot's (ADR-0011,
+/// [OnboardingIds.billFundPrefix]). Pots count as bills for the level the
+/// goal sheet keeps safe (B-07, B-167, decision log 2026-12-22).
+bool isBillPotId(String id) => id.startsWith(OnboardingIds.billFundPrefix);
+
 /// Whether [account] is for daily spending: its balance funds the first
 /// month's limit and counts in home's total. [choices] are the user's
 /// switches (`KashoSettings.spendingAccounts`); without one, the accounts

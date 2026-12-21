@@ -2,9 +2,9 @@
 /// every month; a surprise goal is shown as "Surprise" everywhere public
 /// (D13). Saved through [GoalsEditor] after the sheet closes.
 ///
-/// With a [GoalCapacity] the sheet keeps goals inside the spending floor
-/// (CEO ruling 2026-12-21, B-07): it shows how much can be saved a month
-/// and refuses more, offering the largest amount or earliest date that fits.
+/// With a [GoalCapacity] the sheet shows how much fits in the goal half and
+/// warns, with the exact new limit, when a goal would push today below the
+/// safe level (B-07; CEO ruling 2026-12-22 "warn and allow": never blocks).
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -13,9 +13,7 @@ import '../../app/goal_capacity.dart';
 import '../../app/theme/kasho_tokens.dart';
 import '../../core/calendar_date.dart';
 import '../../core/money.dart';
-import '../../domain/persona/rupee_format.dart';
 import '../common/components/components.dart';
-import '../common/dates.dart';
 import '../common/rupee_input.dart';
 import '../inputs/inputs.dart';
 
@@ -64,8 +62,7 @@ class GoalSheet extends StatefulWidget {
   /// The goal being edited, or null to add one (CEO 2026-12-16).
   final GoalForm? initial;
 
-  /// Room left for this goal under the spending floor (B-07); null: no cap
-  /// is checked.
+  /// What this goal does to the days (B-07, warn and allow); null: no note.
   final GoalCapacity? capacity;
 
   @override
@@ -89,19 +86,9 @@ class _GoalSheetState extends State<GoalSheet> {
   /// Where [_error] is shown.
   _Field _errorAt = _Field.amount;
 
-  /// How [_error] reads: an error blocks Save; a warning (allowed, worth
-  /// knowing) uses the same slot under its field.
-  FieldTone _errorTone = FieldTone.error;
-
   /// Bumped on every failed Save, so a repeated error scrolls into view
   /// again ([FieldMessage]).
   int _errorGen = 0;
-
-  /// One-tap fixes shown under [_error] (B-07): label and action.
-  List<(String, VoidCallback)> _fixes = const [];
-
-  /// Bumped to rebuild the date wheel at a date chosen by a fix.
-  int _pickerGen = 0;
 
   static CalendarDate _endOfMonth(CalendarDate d) =>
       CalendarDate(d.year, d.month, CalendarDate.daysInMonth(d.year, d.month));
@@ -113,73 +100,10 @@ class _GoalSheetState extends State<GoalSheet> {
     super.dispose();
   }
 
-  /// The over-the-cap message for [amount], with its fixes; null when it
-  /// fits (B-07 ruling).
-  (String, List<(String, VoidCallback)>)? _overCap(Money amount) {
-    final cap = widget.capacity;
-    if (cap == null) return null;
-    final byDate = _shape == _Shape.byDate;
-    if (byDate ? cap.fitsByDate(amount, _by) : cap.fitsMonthly(amount)) {
-      return null;
-    }
-    if (cap.isFull) {
-      return (
-        'Bills and your current goals already use the savings share of '
-            'this month. Lower another goal first, so your days stay funded.',
-        const [],
-      );
-    }
-    final max = cap.monthlyMax.floorToRupee();
-    final maxText = formatRupees(max);
-    if (!byDate) {
-      return (
-        'Up to $maxText a month keeps your days funded',
-        [('Use $maxText', () => _useAmount(max))],
-      );
-    }
-    final need = formatRupeesUp(cap.monthlyNeed(amount, _by));
-    final fixes = <(String, VoidCallback)>[];
-    final earliest = cap.earliestDateFor(amount);
-    if (earliest != null) {
-      final date = earliest.isAfter(widget.today)
-          ? earliest
-          : widget.today.addDays(1);
-      fixes.add(('Move to ${formatDayYear(date)}', () => _useDate(date)));
-    }
-    final target = cap.maxTargetBy(_by).floorToRupee();
-    if (target.isPositive) {
-      fixes.add(('Use ${formatRupees(target)}', () => _useAmount(target)));
-    }
-    return (
-      'That needs $need a month. Up to $maxText a month keeps your days '
-          'funded',
-      fixes,
-    );
-  }
-
-  void _useAmount(Money amount) => setState(() {
-    _amount.text = amount.rupees.toString();
-    _error = null;
-    _fixes = const [];
-  });
-
-  void _useDate(CalendarDate date) => setState(() {
-    _by = date;
-    _pickerGen++;
-    _error = null;
-    _fixes = const [];
-  });
-
-  void _fail(
-    _Field at,
-    String message, [
-    List<(String, VoidCallback)> fixes = const [],
-  ]) => setState(() {
+  void _fail(_Field at, String message) => setState(() {
     _error = message;
     _errorAt = at;
-    _errorTone = FieldTone.error;
     _errorGen++;
-    _fixes = fixes;
   });
 
   void _save() {
@@ -214,8 +138,6 @@ class _GoalSheetState extends State<GoalSheet> {
       );
     } else if (_shape == _Shape.byDate && !_by.isAfter(widget.today)) {
       _fail(_Field.date, 'Pick a date after today');
-    } else if (_overCap(amount) case (final message, final fixes)) {
-      _fail(_Field.amount, message, fixes);
     } else {
       Navigator.pop(
         context,
@@ -229,20 +151,15 @@ class _GoalSheetState extends State<GoalSheet> {
     }
   }
 
-  /// The error or warning for [field], if it has one, with its fixes
-  /// (B-07).
+  /// The error for [field], if it has one, shown under that field.
   Widget? _errorFor(_Field field) {
     final error = _error;
     if (error == null || _errorAt != field) return null;
     return FieldMessage(
       error,
       key: ValueKey(('goal-error', _errorGen)),
-      tone: _errorTone,
+      tone: FieldTone.error,
       textKey: const Key('goal-error'),
-      actions: [
-        for (final (i, (label, fix)) in _fixes.indexed)
-          KashoChip(key: Key('goal-fix-$i'), label: label, onTap: fix),
-      ],
     );
   }
 
@@ -255,16 +172,21 @@ class _GoalSheetState extends State<GoalSheet> {
     final amountMessage =
         _errorFor(_Field.amount) ??
         switch (widget.capacity) {
-          final cap? => FieldMessage(
-            cap.isFull
-                ? 'Bills and your current goals already use the savings '
-                      'share of this month'
-                : 'You can save up to '
-                      '${formatRupees(cap.monthlyMax)} a month — keeps '
-                      'about ${formatRupees(cap.dailyKept)} a day for '
-                      'spending',
-            tone: FieldTone.caption,
-            textKey: const Key('goal-cap'),
+          // What this goal does to the days (B-07, warn and allow): a
+          // caption, or a warning that never blocks Save.
+          final cap? => ListenableBuilder(
+            listenable: _amount,
+            builder: (context, _) {
+              final note = cap.noteFor(
+                parseRupees(_amount.text),
+                byDate ? _by : null,
+              );
+              return FieldMessage(
+                note.text,
+                tone: note.warn ? FieldTone.warning : FieldTone.caption,
+                textKey: const Key('goal-cap'),
+              );
+            },
           ),
           null => null,
         };
@@ -280,7 +202,6 @@ class _GoalSheetState extends State<GoalSheet> {
         onChanged: (s) => setState(() {
           _shape = s;
           _error = null;
-          _fixes = const [];
         }),
       ),
       action: PrimaryButton(
@@ -318,16 +239,13 @@ class _GoalSheetState extends State<GoalSheet> {
                 style: KashoType.caption.copyWith(color: t.textSecondary),
               ),
               const SizedBox(height: KashoTokens.s2),
-              KeyedSubtree(
-                key: ValueKey(_pickerGen),
-                child: MonthDayPicker(
-                  key: const Key('goal-by'),
-                  from: widget.today,
-                  initial: _by,
-                  months: 36,
-                  semanticLabel: 'By',
-                  onChanged: (d) => _by = d,
-                ),
+              MonthDayPicker(
+                key: const Key('goal-by'),
+                from: widget.today,
+                initial: _by,
+                months: 36,
+                semanticLabel: 'By',
+                onChanged: (d) => setState(() => _by = d),
               ),
               ?_errorFor(_Field.date),
             ],

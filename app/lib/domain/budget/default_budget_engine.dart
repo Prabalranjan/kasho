@@ -14,7 +14,6 @@ import 'budget_engine.dart';
 import 'cycle.dart';
 import 'cycle_close.dart';
 import 'salary_attribution.dart';
-import 'spending_floor.dart';
 
 /// Implements [BudgetEngine] per BLUEPRINT §4 and ADR-0005/0006.
 ///
@@ -44,24 +43,12 @@ import 'spending_floor.dart';
 ///    that goal's reserve this cycle.
 /// 6. **Cycle close** (ADR-0010): [closeCycle] evaluates the finished cycle
 ///    and reports each goal's movement and the leftover.
-/// 7. **Spending floor** (CEO ruling 2026-12-21, B-07): all goals together
-///    receive at most [goalCapFor] of the base in a cycle, so at least
-///    [spendingFloorPercent]% of what is left after bills stays for daily
-///    spending. Lower-priority goals absorb the cut and are reported
-///    underfunded (A-20, A-21).
 final class DefaultBudgetEngine implements BudgetEngine {
   /// Creates the engine.
-  const DefaultBudgetEngine({
-    this.planner = const PriorityGoalPlanner(),
-    this.spendingFloorPercent = spendingFloorShare,
-  });
+  const DefaultBudgetEngine({this.planner = const PriorityGoalPlanner()});
 
   /// Goal planner used for reserves.
   final GoalPlanner planner;
-
-  /// Percent of what is left after bills that goals can never take
-  /// (B-07 ruling; default [spendingFloorShare]).
-  final int spendingFloorPercent;
 
   @override
   CycleBudget cycleBudget(BudgetInput input, CalendarDate asOf) {
@@ -238,13 +225,7 @@ final class DefaultBudgetEngine implements BudgetEngine {
       cycle,
       knownThrough,
     );
-    final base = freeAfterBills(
-      income: income,
-      fixedCostReserve: fixed.reserve,
-      openingLiabilities: liabilities,
-    );
-    // B-07 ruling: goals together never take more than this in the cycle.
-    final goalCap = goalCapFor(base, floorShare: spendingFloorPercent);
+    final base = income - fixed.reserve - liabilities;
     // B-90: money in the user kept for spending is never planned for goals.
     final keptForSpending = Money.sum(
       upTo.where((t) => t.type == TxnType.income).map((t) {
@@ -308,12 +289,7 @@ final class DefaultBudgetEngine implements BudgetEngine {
           asOf: planDay,
           goals: groups[planDay]!,
           savedSoFar: input.goalSavedBeforeCycle,
-          // B-07: never more than the cap still unused this cycle; an
-          // envelope released back to free money no longer uses its share.
-          availableForGoals: Money.min(
-            available,
-            goalCap - Money.sum(allocations.values) + released,
-          ),
+          availableForGoals: available,
           calendar: input.calendar,
         ),
       );
