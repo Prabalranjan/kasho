@@ -515,6 +515,118 @@ void main() {
         expect(ready().day.allowance, rs(1725));
         expect(ready().raiseTo, isNull);
       });
+
+      // CEO ruling B-90 (2026-12-20/21): extra money in while goals are
+      // behind asks where it goes; the answer can be changed later.
+      // A-20 setup: NYE Trip (₹14,000) added Dec 14 after ₹40,000 spent
+      // Dec 5–13 gets the ₹11,754 still free: ₹2,246 short. Dec 14 to
+      // Jan 4 is 22 days.
+      group('where extra money goes (B-90)', () {
+        Future<LedgerTransaction> bonusOnDec14() async {
+          await openOn(PersonaA.dec(13));
+          await home.addSpend(amount: rs(40000), accountId: PersonaA.hdfcId);
+          await services.goals.upsert(PersonaA.nyeTripGoal());
+          expect((await openOn(PersonaA.dec(14))).day.allowance, Money.zero);
+          await home.addIncome(
+            amount: rs(5000),
+            accountId: PersonaA.hdfcId,
+            isSalary: false,
+          );
+          return (await services.transactions.between(
+            PersonaA.dec(14),
+            PersonaA.dec(14),
+          )).singleWhere((t) => t.type == TxnType.income);
+        }
+
+        Money trip() => ready().budget.goalPlan.allocations
+            .singleWhere((a) => a.goalId == PersonaA.tripId)
+            .allocated;
+
+        test(
+          'asked once: goals would take the ₹2,246 they are short',
+          () async {
+            final bonus = await bonusOnDec14();
+            final q = ready().moneyInQuestion!;
+            expect(q.entry.id, bonus.id);
+            expect(q.goalsTake, rs(2246));
+            expect(q.forSpending, isNull);
+            // Unanswered = goals first: trip full, ₹2,754 free.
+            expect(trip(), rs(14000));
+            expect(ready().budget.remaining, rs(2754), reason: '5,000 − 2,246');
+          },
+        );
+
+        test('catch up on goals: ₹125 a day', () async {
+          final bonus = await bonusOnDec14();
+          await home.setMoneyInUse(bonus.id, Money.zero);
+          expect(ready().moneyInQuestion, isNull, reason: 'asked once');
+          expect(trip(), rs(14000));
+          // 2,754 ÷ 22 = 125.18 → 125.
+          expect(ready().day.allowance, rs(125));
+        });
+
+        test(
+          'all to spending: ₹227 a day, the trip stays ₹2,246 short',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(5000));
+            expect(ready().moneyInQuestion, isNull);
+            expect(trip(), rs(11754));
+            expect(ready().budget.remaining, rs(5000));
+            // 5,000 ÷ 22 = 227.27 → 227.
+            expect(ready().day.allowance, rs(227));
+            // More than the amount counts as all of it.
+            await home.setMoneyInUse(bonus.id, rs(9000));
+            expect(ready().day.allowance, rs(227));
+          },
+        );
+
+        test(
+          'choose: ₹1,000 to goals, ₹4,000 to spending: ₹181 a day',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(4000));
+            expect(trip(), rs(12754), reason: '11,754 + 1,000');
+            expect(ready().budget.remaining, rs(4000));
+            // 4,000 ÷ 22 = 181.82 → 181.
+            expect(ready().day.allowance, rs(181));
+          },
+        );
+
+        test(
+          'changed later from the entry: spending, then back to goals',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(5000));
+            final choice = (await home.moneyInChoice(bonus))!;
+            expect(choice.forSpending, rs(5000));
+            expect(choice.goalsTake, rs(2246));
+            await home.setMoneyInUse(bonus.id, Money.zero);
+            expect(trip(), rs(14000));
+            expect(ready().day.allowance, rs(125));
+            // Dec 15 (21 days): 2,754 ÷ 21 = 131.14 → 131.
+            expect((await openOn(PersonaA.dec(15))).day.allowance, rs(131));
+          },
+        );
+
+        test('goals not behind: nothing is asked, and it is never asked '
+            'later', () async {
+          await openOn(PersonaA.dec(5));
+          await home.addIncome(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            isSalary: false,
+          );
+          expect(ready().moneyInQuestion, isNull);
+          expect((await services.settings.moneyInUse()).values, [Money.zero]);
+          // It can still be changed from the entry; goals take nothing.
+          final entry = (await services.transactions.between(
+            PersonaA.dec(5),
+            PersonaA.dec(5),
+          )).singleWhere((t) => t.type == TxnType.income);
+          expect((await home.moneyInChoice(entry))!.goalsTake, Money.zero);
+        });
+      });
     });
 
     // -----------------------------------------------------------------------

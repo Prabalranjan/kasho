@@ -29,6 +29,7 @@ final class BudgetInput {
     this.carriedOver = Money.zero,
     this.accountBalancesAtCycleStart = const {},
     this.openingFunds = Money.zero,
+    this.moneyInForSpending = const {},
   });
 
   /// The cycle being computed.
@@ -83,6 +84,31 @@ final class BudgetInput {
   /// (an early salary, dated before the cycle, from day 1). Required, so no
   /// caller can silently fall back to the expected salary.
   final List<LedgerTransaction> salaries;
+
+  /// Per extra-income transaction id ([TxnType.income]): the part the user
+  /// keeps for spending (CEO ruling B-90, 2026-12-20/21). Goals are planned
+  /// as if that part had not come in, so it all reaches free money; the
+  /// rest, and every income not listed (unanswered), tops up goals first
+  /// (ADR-0010 §6 "never cut goals"). Clamped to 0 … the amount.
+  final Map<String, Money> moneyInForSpending;
+
+  /// This input with [moneyInForSpending] replaced (B-90: comparing goals
+  /// first with spending first for one money in).
+  BudgetInput withMoneyInForSpending(Map<String, Money> value) => BudgetInput(
+    cycle: cycle,
+    calendar: calendar,
+    expectedIncome: expectedIncome,
+    accounts: accounts,
+    fixedCosts: fixedCosts,
+    goals: goals,
+    goalSavedBeforeCycle: goalSavedBeforeCycle,
+    transactions: transactions,
+    salaries: salaries,
+    carriedOver: carriedOver,
+    accountBalancesAtCycleStart: accountBalancesAtCycleStart,
+    openingFunds: openingFunds,
+    moneyInForSpending: value,
+  );
 }
 
 /// Outcome of the continuous truth check (ADR-0006): does real money cover

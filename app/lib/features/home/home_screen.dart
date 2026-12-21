@@ -41,6 +41,7 @@ import 'fuel_tank.dart';
 import 'home_cards.dart';
 import 'home_sheets.dart';
 import 'limit_text.dart';
+import 'money_in_sheet.dart';
 import 'refresh_payments.dart';
 import 'review_section.dart';
 import 'side_menu.dart';
@@ -329,6 +330,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _ => null,
     };
     if (raise == null || raise == _offered || _refreshing) return;
+    // Asked where the money goes first; the answer re-prices today.
+    if (snapshotHasMoneyInQuestion) return;
     _offered = raise;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -365,8 +368,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  bool get snapshotHasMoneyInQuestion => switch (widget.controller.state) {
+    HomeReady(:final snapshot) => snapshot.moneyInQuestion != null,
+    _ => false,
+  };
+
+  /// The money in being asked about, so the sheet opens once per entry.
+  String? _askedMoneyIn;
+
+  /// Extra money in while goals are behind (CEO ruling B-90): ask once
+  /// where it goes. Closing the sheet keeps goals first, and counts as the
+  /// answer; it can be changed later from the entry.
+  void _offerMoneyIn() {
+    final question = switch (widget.controller.state) {
+      HomeReady(:final snapshot) => snapshot.moneyInQuestion,
+      _ => null,
+    };
+    if (question == null || question.entry.id == _askedMoneyIn) return;
+    _askedMoneyIn = question.entry.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _askMoneyIn(question);
+    });
+  }
+
+  Future<void> _askMoneyIn(MoneyInQuestion question) async {
+    final forSpending = await showKashoSheet<Money>(
+      context: context,
+      builder: (_) => MoneyInSheet(question: question, hidden: _privacy.hidden),
+    );
+    final answer = forSpending ?? question.forSpending ?? Money.zero;
+    final ok = await _write(
+      () => widget.controller.setMoneyInUse(question.entry.id, answer),
+    );
+    if (!ok) _toast("Couldn't save that. Try again.");
+  }
+
   void _onHomeChanged() {
     _tellChangedMonths();
+    _offerMoneyIn();
     _offerRaise();
     _dayCache.clear();
     _pastCache.clear();
@@ -518,6 +557,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _removeEntry(entry);
       case EntryAction.edit:
         await _editEntry(entry);
+      case EntryAction.moneyIn:
+        final choice = await widget.controller.moneyInChoice(entry.transaction);
+        if (choice == null) {
+          _toast('Only money in from this month can be moved.');
+        } else {
+          await _askMoneyIn(choice);
+        }
       case null:
         break;
     }

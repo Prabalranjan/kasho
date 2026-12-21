@@ -355,6 +355,35 @@ final class KashoSettings {
   // WP 1e-01: money correctness (B-26, B-63).
 
   static const _movedIn = 'first_month_moved_in';
+  static const _moneyInUse = 'money_in_use';
+
+  /// The user's answer for each extra money in, by transaction id (B-90):
+  /// the part kept for spending (zero = goals first). An id missing here
+  /// was never answered, so goals come first and Kasho may still ask.
+  Future<Map<String, Money>> moneyInUse() async {
+    final decoded = _json(await store.read(_moneyInUse));
+    return {
+      if (decoded is Map)
+        for (final MapEntry(:key, :value) in decoded.entries)
+          if (key is String && value is int && value >= 0)
+            key: Money.paise(value),
+    };
+  }
+
+  /// Records that [forSpending] of the money in [id] is kept for spending
+  /// (zero: goals first). Throws [ArgumentError] for a negative amount.
+  Future<void> setMoneyInUse(String id, Money forSpending) async {
+    if (forSpending.isNegative) {
+      throw ArgumentError.value(forSpending, 'forSpending');
+    }
+    final all = {
+      for (final MapEntry(:key, :value) in (await moneyInUse()).entries)
+        if (key != id) key: value.paise,
+      id: forSpending.paise,
+    };
+    await store.write(_moneyInUse, jsonEncode(all));
+  }
+
   static const _typedLinks = 'typed_links';
   static const _holdPrefix = 'typed_link:';
   static const _setupFinished = 'setup_finished_at';

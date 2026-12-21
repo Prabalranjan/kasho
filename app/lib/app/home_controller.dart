@@ -34,6 +34,27 @@ import 'plan/plan_store.dart';
 import 'summary/day_history.dart';
 import 'today_limit.dart';
 
+/// Where an extra money in goes (CEO ruling B-90): asked when goals are
+/// behind this cycle and would take [goalsTake] of [entry].
+final class MoneyInQuestion {
+  /// Creates a question.
+  const MoneyInQuestion({
+    required this.entry,
+    required this.goalsTake,
+    this.forSpending,
+  });
+
+  /// The money in.
+  final LedgerTransaction entry;
+
+  /// What goals first would put into goals (0 … the amount).
+  final Money goalsTake;
+
+  /// The part kept for spending now; null while never answered (goals
+  /// first).
+  final Money? forSpending;
+}
+
 /// Everything the home screen shows for one day.
 final class HomeSnapshot {
   /// Creates a snapshot.
@@ -58,7 +79,12 @@ final class HomeSnapshot {
     this.raiseTo,
     this.freeNow,
     this.streak = 0,
+    this.moneyInQuestion,
   });
+
+  /// Extra money in that goals behind this cycle would take, not answered
+  /// yet (CEO ruling B-90): home asks once where it goes.
+  final MoneyInQuestion? moneyInQuestion;
 
   /// Days in a row, ending yesterday, within their fixed limit (WP 1e-03,
   /// `DayHistory.streakBefore`). Home says so from 2 days; 0 says nothing.
@@ -189,6 +215,7 @@ final class HomeSnapshot {
     raiseTo: raiseTo,
     freeNow: freeNow,
     streak: streak,
+    moneyInQuestion: moneyInQuestion?.entry.id == id ? null : moneyInQuestion,
   );
 }
 
@@ -606,6 +633,84 @@ final class HomeController extends ChangeNotifier {
   /// Re-prices today after a deliberate change (ADR-0005 amendment): the
   /// day's limit is worked out again by the first load, with today's money
   /// in ([_today]), so a raise already taken is kept.
+  /// What goals first would put into goals out of the money in [entry]
+  /// on [day] (B-90): goals planned with it against goals planned without
+  /// it. Zero when goals are not behind.
+  Money _goalsTake(
+    BudgetInput input,
+    LedgerTransaction entry,
+    CalendarDate day,
+  ) {
+    Money allocated(Money kept) => engine
+        .cycleBudget(
+          input.withMoneyInForSpending({
+            ...input.moneyInForSpending,
+            entry.id: kept,
+          }),
+          day,
+        )
+        .goalPlan
+        .totalAllocated;
+    final take = allocated(Money.zero) - allocated(entry.amount);
+    return take.isNegative ? Money.zero : take;
+  }
+
+  /// The newest counted extra money in this cycle not answered yet. One
+  /// that goals would not touch is recorded as goals first at once, so it
+  /// is never asked (CEO ruling B-90: no question when goals are not
+  /// behind).
+  Future<MoneyInQuestion?> _nextMoneyInQuestion(
+    BudgetInput input,
+    CalendarDate day,
+  ) async {
+    final store = settings;
+    if (store == null) return null;
+    final unanswered =
+        input.transactions
+            .where(
+              (t) =>
+                  t.type == TxnType.income &&
+                  t.isCounted &&
+                  !t.date.isAfter(day) &&
+                  !input.moneyInForSpending.containsKey(t.id),
+            )
+            .toList()
+          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    for (final t in unanswered) {
+      final take = _goalsTake(input, t, day);
+      if (take.isPositive) return MoneyInQuestion(entry: t, goalsTake: take);
+      await store.setMoneyInUse(t.id, Money.zero);
+    }
+    return null;
+  }
+
+  /// Where the money in [entry] goes, for changing it later from the
+  /// entry (B-90). Null when [entry] is not extra money in of this cycle.
+  Future<MoneyInQuestion?> moneyInChoice(LedgerTransaction entry) async {
+    if (entry.type != TxnType.income) return null;
+    final day = today();
+    final cycle = calendar.cycleContaining(day);
+    if (!cycle.contains(entry.date)) return null;
+    final input = await assembler.load(cycle);
+    return MoneyInQuestion(
+      entry: entry,
+      goalsTake: _goalsTake(input, entry, day),
+      forSpending: input.moneyInForSpending[entry.id],
+    );
+  }
+
+  /// Records the answer for the money in [entryId]: [forSpending] of it is
+  /// kept for spending, the rest tops up goals (B-90). Today's number moves
+  /// at once, like every change the user makes (ADR-0005 amendment).
+  /// Returns false when there is nowhere to keep the answer.
+  Future<bool> setMoneyInUse(String entryId, Money forSpending) async {
+    final store = settings;
+    if (store == null) return false;
+    await store.setMoneyInUse(entryId, forSpending);
+    await _reprice();
+    return true;
+  }
+
   Future<void> _reprice() async {
     await snapshots.forget(today());
     await refresh();
@@ -1017,6 +1122,10 @@ final class HomeController extends ChangeNotifier {
         ? fresh
         : null;
     final status = engine.dayStatus(input, day, persistedAllowance: persisted);
+    final moneyInQuestion = await _orNull(
+      'money in',
+      () => _nextMoneyInQuestion(input, day),
+    );
     final balances = await _orEmpty('accounts', () => _balances(day));
     final week = await _orEmpty('week', () => _week(day));
     final goalStandings = await _orEmpty(
@@ -1089,6 +1198,7 @@ final class HomeController extends ChangeNotifier {
           const SpendCategories(payees: [], totals: []),
       plan: plan,
       raiseTo: raiseTo,
+      moneyInQuestion: moneyInQuestion,
       freeNow: now.freeNow,
       streak: await _orNull('streak', () => _streak(day, cycle, input)) ?? 0,
     );

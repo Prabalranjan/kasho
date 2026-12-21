@@ -96,6 +96,7 @@ final class KashoServices {
       closes: closes,
       spendingAccounts: settings.spendingAccounts,
       firstMonthMovedIn: settings.firstMonthMovedIn,
+      moneyInUse: settings.moneyInUse,
     );
     return HomeController(
       profile: profile,

@@ -94,6 +94,7 @@ final class PlanController {
       // Same input as home (first month: only daily-spending accounts).
       spendingAccounts: services.settings.spendingAccounts,
       firstMonthMovedIn: services.settings.firstMonthMovedIn,
+      moneyInUse: services.settings.moneyInUse,
     );
     // As home does before fixing the day's allowance (ADR-0005, 0010): close
     // finished cycles first, or a background alert run on salary day would
