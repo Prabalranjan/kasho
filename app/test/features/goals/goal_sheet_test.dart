@@ -115,8 +115,8 @@ void main() {
   testWidgets('goals already over the half: a ₹10 goal is saved', (
     tester,
   ) async {
-    await open(tester, capacity(others: 40500));
-    expect(note(tester), contains('Your goals already ask ₹40,500 a month'));
+    await open(tester, capacity(others: 37200));
+    expect(note(tester), contains('Your goals already ask ₹37,200 a month'));
     await fill(tester, 'Tiny', '10');
     await save(tester);
     expect(popped?.amount, rs(10));

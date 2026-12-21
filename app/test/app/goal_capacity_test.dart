@@ -80,7 +80,7 @@ void main() {
 
     test('full when the other goals use the whole goal half', () {
       expect(capacity(others: 30000).isFull, isTrue);
-      expect(capacity(others: 40500).monthlyMax, Money.zero);
+      expect(capacity(others: 37200).monthlyMax, Money.zero);
     });
   });
 
@@ -207,16 +207,16 @@ void main() {
     });
 
     test('goals already over the half: says so, and still allows', () {
-      final c = capacity(others: 40500);
+      final c = capacity(others: 37200);
       expect(
         c.noteFor(null, null).text,
-        'Your goals already ask ₹40,500 a month, more than the ₹30,000 that '
+        'Your goals already ask ₹37,200 a month, more than the ₹30,000 that '
         'keeps about ₹967 a day safe. You can still add one; your days get '
         'tighter.',
       );
       expect(capacity(others: 30000).caption, contains('all of the ₹30,000'));
       expect(
-        capacity(others: 40500, now: 1800, after: 1799).noteFor(rs(10), null),
+        capacity(others: 37200, now: 1800, after: 1799).noteFor(rs(10), null),
         (
           text: 'This lowers your daily spend from ₹1,800 to ₹1,799.',
           warn: false,
@@ -290,7 +290,7 @@ void main() {
       // Before the warn-and-allow ruling the engine cut the goals to the
       // half; now they get what they need.
       expect(b.goalPlan.totalAllocated, rs(37000));
-      expect(c.limitNow, rs(1672), reason: '26,754 ÷ 16 days left');
+      expect(c.limitNow, rs(1672), reason: 'money left ÷ 16 days left');
     });
 
     test('a ₹10 goal is allowed and barely moves the day', () {
