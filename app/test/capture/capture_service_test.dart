@@ -139,6 +139,32 @@ void main() {
       expect(h.bridge.queue, isEmpty, reason: 'all acknowledged');
     });
 
+    test('money received: Google Pay + bank SMS = one money in', () async {
+      // CEO device, 2026-12-21: "Paid you ₹25" was read as −₹25 next to the
+      // SMS's +₹25, so the two never merged.
+      h = await CaptureHarness.create();
+      await h.settings.learnAccount('hdfc:acct:1234', 'hdfc');
+      h
+        ..post(
+          CapturePackages.googlePay,
+          'Paid you ₹25',
+          title: 'KIRAN SAMPLE',
+          at: _dec5,
+        )
+        ..post(
+          _gm,
+          'Money Received! Rs.25.00 in your a/c XX1234 from VPA '
+          'kiran@okaxis on 05-12-26 (UPI Ref 600000000077)',
+          title: 'HDFCBK',
+          at: _dec5.add(const Duration(seconds: 30)),
+        );
+      await h.service.run();
+      final txns = await h.all();
+      expect(txns, hasLength(1));
+      expect(txns.single.type, TxnType.income);
+      expect(txns.single.amount, const Money.rupees(25));
+    });
+
     test('the same SMS shown by two messaging apps', () async {
       h = await CaptureHarness.create();
       h
