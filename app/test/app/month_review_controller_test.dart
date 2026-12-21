@@ -97,35 +97,40 @@ void main() {
     expect(r.toughestDay!.day, dec(6));
   });
 
-  test('a change after the close shows as its own line', () async {
-    final ledger = PersonaALedger()
-      ..salary(dec(5))
-      ..spend(rs(1000), on: dec(8));
-    await record(ledger);
-    today = jan(5);
-    await home.refresh();
-    final before = (await services.closes.latest())!.leftover;
-    // The Dec 8 spend is changed in January.
-    final old = ledger.transactions.last;
-    await home.editEntry(
-      old,
-      LedgerTransaction(
-        id: old.id,
-        accountId: old.accountId,
-        amount: rs(400),
-        direction: old.direction,
-        type: old.type,
-        date: old.date,
-        timestamp: old.timestamp,
-        source: old.source,
-      ),
-    );
-    final r = await MonthReviewController.fromHome(home)
-        .load(PersonaA.decCycle);
-    expect(r.left, before, reason: 'the month keeps its leftover');
-    expect(r.laterChanges, rs(-600));
-    expect(r.balances, isTrue);
-  });
+  // ADR-0016 (B-16): a change after the close re-closes the month on the
+  // next load, so its leftover moves and nothing is left as "later".
+  test(
+    'a change after the close re-closes the month: ₹600 more left',
+    () async {
+      final ledger = PersonaALedger()
+        ..salary(dec(5))
+        ..spend(rs(1000), on: dec(8));
+      await record(ledger);
+      today = jan(5);
+      await home.refresh();
+      final before = (await services.closes.latest())!.leftover;
+      // The Dec 8 spend is changed in January.
+      final old = ledger.transactions.last;
+      await home.editEntry(
+        old,
+        LedgerTransaction(
+          id: old.id,
+          accountId: old.accountId,
+          amount: rs(400),
+          direction: old.direction,
+          type: old.type,
+          date: old.date,
+          timestamp: old.timestamp,
+          source: old.source,
+        ),
+      );
+      final r = await MonthReviewController.fromHome(home)
+          .load(PersonaA.decCycle);
+      expect(r.left, before + rs(600), reason: '₹1,000 spend is now ₹400');
+      expect(r.laterChanges, Money.zero);
+      expect(r.balances, isTrue);
+    },
+  );
 
   test('the running cycle: spent is what Activity lists', () async {
     await record(
@@ -182,7 +187,7 @@ void main() {
     expect(jan.balances, isTrue);
   });
 
-  test('an older closed month keeps its frozen leftover', () async {
+  test('an older closed month is re-closed, and the months after it', () async {
     final ledger = PersonaALedger()
       ..salary(dec(5))
       ..salary(jan(5))
@@ -190,7 +195,7 @@ void main() {
     await record(ledger);
     today = PersonaA.feb(10);
     await home.refresh();
-    final frozen = (await services.closes.forCycle(dec(5)))!.leftover;
+    final first = (await services.closes.forCycle(dec(5)))!.leftover;
     expect((await services.closes.latest())!.cycle, PersonaA.janCycle);
     // October's spend (here December's) is changed after January closed.
     final old = ledger.transactions.last;
@@ -209,8 +214,9 @@ void main() {
     );
     final r = await MonthReviewController.fromHome(home)
         .load(PersonaA.decCycle);
-    expect(r.left, frozen, reason: 'frozen at its close');
-    expect(r.laterChanges, rs(-600), reason: 'changed after close');
+    expect(r.left, first + rs(600), reason: 're-closed');
+    expect(r.laterChanges, Money.zero);
+    expect((await services.closes.latest())!.cycle, PersonaA.janCycle);
     expect(await services.closes.forCycle(dec(6)), isNull);
   });
 }

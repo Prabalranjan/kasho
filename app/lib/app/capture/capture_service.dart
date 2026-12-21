@@ -14,6 +14,7 @@ import '../../domain/capture/account_resolver.dart';
 import '../../domain/capture/alert_anonymiser.dart';
 import '../../domain/capture/capture_mapper.dart';
 import '../../domain/capture/capture_repository.dart';
+import '../../domain/capture/capture_shape.dart';
 import '../../domain/capture/capture_text.dart';
 import '../../domain/capture/deduplicator.dart';
 import '../../domain/capture/fingerprint.dart';
@@ -89,6 +90,14 @@ final class CaptureRunResult {
 }
 
 /// Drains, parses, dedups and saves captured notifications.
+/// Captured types held when paid before setup finished (B-26, B-67).
+const _beforeSetupTypes = {
+  TxnType.spend,
+  TxnType.income,
+  TxnType.salary,
+  TxnType.refund,
+};
+
 final class CaptureService {
   /// Creates the service.
   CaptureService({
@@ -317,6 +326,9 @@ final class CaptureService {
         final match = deduplicator.find(fp, recent);
         if (match != null) {
           final linked = await _merge(match.earlier, n, p, context);
+          if (linked != null) {
+            await _teach(match.earlier.transactionId, n, p, context);
+          }
           final stored = fp.linkedTo(match.earlier.transactionId, linked);
           await capture.record(stored);
           recent.add(stored);
@@ -349,6 +361,9 @@ final class CaptureService {
               partner: partner,
               fingerprint: stored,
             );
+            // Any question (a new wording, an unknown account): the
+            // user's answer also teaches the alert's kind.
+            if (reason != null) await _teach(primary.id, n, p, context);
             recent.add(stored);
             counts.saved++;
             counts.transactions.add(saved);
@@ -372,7 +387,7 @@ final class CaptureService {
     }
   }
 
-  /// Whether the captured spend [t] must wait in To review instead of
+  /// Whether the captured payment or money in [t] must wait in To review instead of
   /// counting (B-26): paid on the first day before setup finished at
   /// [setupAt] (setup's numbers have it), or the same payment as a spend
   /// typed by hand ([findSamePayment]). It is never dropped: it is saved
@@ -384,16 +399,19 @@ final class CaptureService {
     CaptureContext context,
     DateTime? setupAt,
   ) async {
-    if (t.direction != TxnDirection.debit || t.type != TxnType.spend) {
-      return null;
-    }
-    if (setupAt != null &&
+    // Money in too (B-67, CEO 2026-12-21): a delayed alert for income that
+    // arrived before setup finished is already in the balance entered.
+    if (_beforeSetupTypes.contains(t.type) &&
+        setupAt != null &&
         t.date == context.trackingStart &&
         t.timestamp.isBefore(setupAt)) {
       return (
         CaptureHold(reason: HoldReason.beforeSetup, origin: reason),
         ReviewReason.beforeSetup,
       );
+    }
+    if (t.direction != TxnDirection.debit || t.type != TxnType.spend) {
+      return null;
     }
     final day = await transactions.between(t.date, t.date);
     // A typed spend with its alert (matched, or held against one waiting
@@ -470,7 +488,27 @@ final class CaptureService {
       ownNames: {...own, if (name != null) comparableName(name)},
       salaryRemitters: await settings.salaryRemitters(),
       closedThrough: latest?.cycle.end,
+      learnedShapes: await settings.learnedShapes(),
+      reviewEverything:
+          await settings.firstPaymentStep() == FirstPaymentStep.firstPayment,
     );
+  }
+
+  /// Remembers that confirming [txnId] teaches [n]'s kind, when Kasho does
+  /// not know it yet (CEO 2026-12-21: each new kind of alert is reviewed
+  /// once).
+  Future<void> _teach(
+    String? txnId,
+    RawNotification n,
+    ParsedTransaction p,
+    CaptureContext context,
+  ) async {
+    final shape = captureShape(n, p);
+    if (txnId == null || shape == null) return;
+    if (context.learnedShapes.contains(shape) && !context.reviewEverything) {
+      return;
+    }
+    await settings.addPendingShape(txnId, shape);
   }
 
   /// A second alert for a saved payment. While the transaction still waits

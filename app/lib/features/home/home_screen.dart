@@ -3,6 +3,8 @@
 /// quiet grouped lists. Amounts are hidden by default ([AmountPrivacy]).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/amount_privacy.dart';
 import '../../app/capture/capture_review_controller.dart';
 import '../../app/capture/capture_service.dart' show ListenerNotConnected;
+import '../../app/capture/first_payment_guide.dart';
 import '../../app/home_controller.dart';
 import '../../app/home_view.dart';
 import '../../app/theme/kasho_motion.dart';
@@ -24,6 +27,8 @@ import '../../domain/ledger/ledger.dart';
 import '../../domain/persona/past_day_lines.dart';
 import '../../domain/persona/persona.dart';
 import '../../domain/persona/rupee_format.dart';
+import '../capture/capture_consent_screen.dart';
+import '../capture/first_payment_sheets.dart';
 import '../common/components/components.dart';
 import '../common/components/pop_message.dart';
 import '../common/dates.dart';
@@ -41,6 +46,7 @@ import 'fuel_tank.dart';
 import 'home_cards.dart';
 import 'home_sheets.dart';
 import 'limit_text.dart';
+import 'money_in_sheet.dart';
 import 'refresh_payments.dart';
 import 'review_section.dart';
 import 'side_menu.dart';
@@ -57,8 +63,12 @@ class HomeScreen extends StatefulWidget {
     this.onOpenSettings,
     this.onRefreshPayments,
     this.onEditPlan,
+    this.guide,
     super.key,
   });
+
+  /// The first-payment guide (CEO 2026-12-21); none in tests and the demo.
+  final FirstPaymentGuide? guide;
 
   /// Opens "Your plan" (ADR-0013): what the user plans to spend, today or
   /// every day until salary. No control when null.
@@ -177,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onHomeChanged);
     widget.controller.opened();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runGuide());
   }
 
   @override
@@ -192,7 +203,95 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // background: refresh on resume (ADR-0005 lazy rollover).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) widget.controller.opened();
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.opened();
+      // Back from Android's notification-access page: the next step.
+      _runGuide();
+    }
+  }
+
+  bool _guiding = false;
+
+  /// While Kasho waits for the first alert (CEO 2026-12-21).
+  bool _waitingFirst = false;
+
+  /// The first alert already opened, so it opens once.
+  String? _firstOpened;
+
+  /// Shows the first-payment guide's next prompt, if any.
+  Future<void> _runGuide() async {
+    final guide = widget.guide;
+    if (guide == null || _guiding || !mounted) return;
+    _guiding = true;
+    try {
+      final prompt = await guide.next();
+      _waitingFirst = await guide.waitingForFirstAlert();
+      if (!mounted) return;
+      switch (prompt) {
+        case GuidePrompt.turnOn:
+          final go = await showKashoSheet<bool>(
+            context: context,
+            builder: (_) => const TurnOnTrackingSheet(),
+          );
+          if (go ?? false) {
+            await _turnOnAccess(guide);
+          } else {
+            await guide.later();
+          }
+        case GuidePrompt.makePayment:
+          await showKashoSheet<void>(
+            context: context,
+            builder: (_) => const FirstPaymentSheet(),
+          );
+        case GuidePrompt.learned:
+          unawaited(KashoHaptics.play(KashoHaptic.light));
+          showPopMessage(
+            context,
+            'Got it. Kasho now knows how your bank writes. Payments like '
+            'this are added by themselves.',
+          );
+        case null:
+          break;
+      }
+    } on Object catch (e) {
+      debugPrint('Guide failed: ${e.runtimeType}');
+    } finally {
+      _guiding = false;
+    }
+    _openFirstAlert();
+  }
+
+  Future<void> _turnOnAccess(FirstPaymentGuide guide) async {
+    if (await guide.consented()) {
+      await guide.openAccess();
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => CaptureConsentScreen(onAgree: guide.agreeAndOpen),
+      ),
+    );
+  }
+
+  /// The first alert goes straight to To review: open it for the user.
+  /// Answering it ends the wait; the guide then says Kasho learned it.
+  void _openFirstAlert() {
+    if (!_waitingFirst) return;
+    final item = switch (widget.controller.state) {
+      HomeReady(:final snapshot) =>
+        snapshot.review
+            .where((r) => r.transaction.source == TxnSource.notification)
+            .firstOrNull,
+      _ => null,
+    };
+    if (item == null || item.transaction.id == _firstOpened) return;
+    _firstOpened = item.transaction.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _openReview(item);
+      await _runGuide();
+    });
   }
 
   bool _refreshing = false;
@@ -329,6 +428,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _ => null,
     };
     if (raise == null || raise == _offered || _refreshing) return;
+    // Asked where the money goes first; the answer re-prices today.
+    if (snapshotHasMoneyInQuestion) return;
     _offered = raise;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -349,7 +450,61 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// A late entry re-closed a month (ADR-0016 §6): say so once. No amounts,
+  /// so it is safe while amounts are hidden.
+  void _tellChangedMonths() {
+    final months = widget.controller.takeChangedMonths();
+    if (months.isEmpty) return;
+    final first = months.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showPopMessage(
+        context,
+        'A late entry changed the month from ${formatDay(first.start)}. '
+        'What it carried into this month is updated.',
+      );
+    });
+  }
+
+  bool get snapshotHasMoneyInQuestion => switch (widget.controller.state) {
+    HomeReady(:final snapshot) => snapshot.moneyInQuestion != null,
+    _ => false,
+  };
+
+  /// The money in being asked about, so the sheet opens once per entry.
+  String? _askedMoneyIn;
+
+  /// Extra money in while goals are behind (CEO ruling B-90): ask once
+  /// where it goes. Closing the sheet keeps goals first, and counts as the
+  /// answer; it can be changed later from the entry.
+  void _offerMoneyIn() {
+    final question = switch (widget.controller.state) {
+      HomeReady(:final snapshot) => snapshot.moneyInQuestion,
+      _ => null,
+    };
+    if (question == null || question.entry.id == _askedMoneyIn) return;
+    _askedMoneyIn = question.entry.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _askMoneyIn(question);
+    });
+  }
+
+  Future<void> _askMoneyIn(MoneyInQuestion question) async {
+    final forSpending = await showKashoSheet<Money>(
+      context: context,
+      builder: (_) => MoneyInSheet(question: question, hidden: _privacy.hidden),
+    );
+    final answer = forSpending ?? question.forSpending ?? Money.zero;
+    final ok = await _write(
+      () => widget.controller.setMoneyInUse(question.entry.id, answer),
+    );
+    if (!ok) _toast("Couldn't save that. Try again.");
+  }
+
   void _onHomeChanged() {
+    _tellChangedMonths();
+    _openFirstAlert();
+    _offerMoneyIn();
     _offerRaise();
     _dayCache.clear();
     _pastCache.clear();
@@ -501,6 +656,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _removeEntry(entry);
       case EntryAction.edit:
         await _editEntry(entry);
+      case EntryAction.moneyIn:
+        final choice = await widget.controller.moneyInChoice(entry.transaction);
+        if (choice == null) {
+          _toast('Only money in from this month can be moved.');
+        } else {
+          await _askMoneyIn(choice);
+        }
       case null:
         break;
     }

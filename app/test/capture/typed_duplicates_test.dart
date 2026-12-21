@@ -272,6 +272,38 @@ void main() {
       await home.resolve(held().single, ReviewChoice.spend);
       expect(await spentToday(), rs(300));
     });
+    test(
+      'money in before setup waits too (B-67); after setup it counts',
+      () async {
+        h
+          ..post(
+            _gm,
+            'Money Received! Rs.2000.00 in your a/c XX1234 from VPA '
+            'kiran@okaxis on 12-12-26 (UPI Ref 600000000201)',
+            title: 'HDFCBK',
+            at: DateTime(2026, 12, 12, 13, 50),
+          )
+          ..post(
+            _gm,
+            'Money Received! Rs.500.00 in your a/c XX1234 from VPA '
+            'kiran@okaxis on 12-12-26 (UPI Ref 600000000202)',
+            title: 'HDFCBK',
+            at: DateTime(2026, 12, 12, 14, 20),
+          );
+        await h.service.run();
+        final counted = [
+          for (final t in await h.all())
+            if (t.status != TxnStatus.ignored) t.amount,
+        ];
+        // Only the ₹500 after setup; the ₹2,000 is in the balance entered.
+        expect(counted, [rs(500)]);
+        await home.refresh();
+        final item = held().single;
+        expect(item.reason, ReviewReason.beforeSetup);
+        expect(item.transaction.amount, rs(2000));
+        expect(item.suggested, ReviewChoice.ignore);
+      },
+    );
   });
 
   group('review of WP 1e-01', () {

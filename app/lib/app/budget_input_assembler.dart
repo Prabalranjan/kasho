@@ -27,7 +27,12 @@ final class BudgetInputAssembler {
     required this.closes,
     this.spendingAccounts,
     this.firstMonthMovedIn,
+    this.moneyInUse,
   });
+
+  /// The user's answer per extra money in (B-90,
+  /// `KashoSettings.moneyInUse`); none: goals first for all.
+  final Future<Map<String, Money>> Function()? moneyInUse;
 
   /// Onboarding answers.
   final KashoProfile profile;
@@ -93,6 +98,7 @@ final class BudgetInputAssembler {
         : const <String, Money>{};
     return BudgetInput(
       cycle: cycle,
+      moneyInForSpending: await moneyInUse?.call() ?? const {},
       calendar: calendar,
       expectedIncome: midCycleStart && profile.firstCycleAlreadyPaid
           ? Money.zero

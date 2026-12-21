@@ -124,27 +124,33 @@ void main() {
     expect((await h.all()).every((t) => t.status == TxnStatus.ignored), isTrue);
   });
 
+  // Both alerts wait together: once one is confirmed as read, its kind is
+  // learned and a later one of that kind is added by itself (CEO
+  // 2026-12-21, first_payment_test.dart).
   test('confirming a pair keeps it a transfer; changing it drops the '
       'other leg', () async {
-    h.post(
-      _gm,
-      'Thank you for using your HDFC Bank Debit Card ending 4321 for ATM '
-      'withdrawal for Rs 2000.00 in CHENNAI on 15-12-26',
-    );
+    h
+      ..post(
+        _gm,
+        'Thank you for using your HDFC Bank Debit Card ending 4321 for ATM '
+        'withdrawal for Rs 2000.00 in CHENNAI on 15-12-26',
+      )
+      ..post(
+        _gm,
+        'Thank you for using your HDFC Bank Debit Card ending 4321 for ATM '
+        'withdrawal for Rs 3000.00 in CHENNAI on 15-12-26',
+        at: DateTime(2026, 12, 15, 11),
+      );
     await h.service.run();
-    await review.confirm(await only());
-    final txns = await h.all();
-    expect(txns.every((t) => t.status == TxnStatus.confirmed), isTrue);
-    expect(txns.every((t) => t.transferPairId != null), isTrue);
+    final items = await review.load();
+    ReviewItem of(int rupees) =>
+        items.singleWhere((i) => i.transaction.amount.rupees == rupees);
+    await review.confirm(of(2000));
+    final first = (await h.all()).where((t) => t.amount.rupees == 2000);
+    expect(first.every((t) => t.status == TxnStatus.confirmed), isTrue);
+    expect(first.every((t) => t.transferPairId != null), isTrue);
 
-    h.post(
-      _gm,
-      'Thank you for using your HDFC Bank Debit Card ending 4321 for ATM '
-      'withdrawal for Rs 3000.00 in CHENNAI on 15-12-26',
-      at: DateTime(2026, 12, 15, 11),
-    );
-    await h.service.run();
-    await review.resolve(await only(), ReviewChoice.spend);
+    await review.resolve(of(3000), ReviewChoice.spend);
     final second = (await h.all()).where((t) => t.amount.rupees == 3000);
     expect(
       second.map((t) => (t.type, t.status)),

@@ -515,6 +515,118 @@ void main() {
         expect(ready().day.allowance, rs(1725));
         expect(ready().raiseTo, isNull);
       });
+
+      // CEO ruling B-90 (2026-12-20/21): extra money in while goals are
+      // behind asks where it goes; the answer can be changed later.
+      // A-20 setup: NYE Trip (₹14,000) added Dec 14 after ₹40,000 spent
+      // Dec 5–13 gets the ₹11,754 still free: ₹2,246 short. Dec 14 to
+      // Jan 4 is 22 days.
+      group('where extra money goes (B-90)', () {
+        Future<LedgerTransaction> bonusOnDec14() async {
+          await openOn(PersonaA.dec(13));
+          await home.addSpend(amount: rs(40000), accountId: PersonaA.hdfcId);
+          await services.goals.upsert(PersonaA.nyeTripGoal());
+          expect((await openOn(PersonaA.dec(14))).day.allowance, Money.zero);
+          await home.addIncome(
+            amount: rs(5000),
+            accountId: PersonaA.hdfcId,
+            isSalary: false,
+          );
+          return (await services.transactions.between(
+            PersonaA.dec(14),
+            PersonaA.dec(14),
+          )).singleWhere((t) => t.type == TxnType.income);
+        }
+
+        Money trip() => ready().budget.goalPlan.allocations
+            .singleWhere((a) => a.goalId == PersonaA.tripId)
+            .allocated;
+
+        test(
+          'asked once: goals would take the ₹2,246 they are short',
+          () async {
+            final bonus = await bonusOnDec14();
+            final q = ready().moneyInQuestion!;
+            expect(q.entry.id, bonus.id);
+            expect(q.goalsTake, rs(2246));
+            expect(q.forSpending, isNull);
+            // Unanswered = goals first: trip full, ₹2,754 free.
+            expect(trip(), rs(14000));
+            expect(ready().budget.remaining, rs(2754), reason: '5,000 − 2,246');
+          },
+        );
+
+        test('catch up on goals: ₹125 a day', () async {
+          final bonus = await bonusOnDec14();
+          await home.setMoneyInUse(bonus.id, Money.zero);
+          expect(ready().moneyInQuestion, isNull, reason: 'asked once');
+          expect(trip(), rs(14000));
+          // 2,754 ÷ 22 = 125.18 → 125.
+          expect(ready().day.allowance, rs(125));
+        });
+
+        test(
+          'all to spending: ₹227 a day, the trip stays ₹2,246 short',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(5000));
+            expect(ready().moneyInQuestion, isNull);
+            expect(trip(), rs(11754));
+            expect(ready().budget.remaining, rs(5000));
+            // 5,000 ÷ 22 = 227.27 → 227.
+            expect(ready().day.allowance, rs(227));
+            // More than the amount counts as all of it.
+            await home.setMoneyInUse(bonus.id, rs(9000));
+            expect(ready().day.allowance, rs(227));
+          },
+        );
+
+        test(
+          'choose: ₹1,000 to goals, ₹4,000 to spending: ₹181 a day',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(4000));
+            expect(trip(), rs(12754), reason: '11,754 + 1,000');
+            expect(ready().budget.remaining, rs(4000));
+            // 4,000 ÷ 22 = 181.82 → 181.
+            expect(ready().day.allowance, rs(181));
+          },
+        );
+
+        test(
+          'changed later from the entry: spending, then back to goals',
+          () async {
+            final bonus = await bonusOnDec14();
+            await home.setMoneyInUse(bonus.id, rs(5000));
+            final choice = (await home.moneyInChoice(bonus))!;
+            expect(choice.forSpending, rs(5000));
+            expect(choice.goalsTake, rs(2246));
+            await home.setMoneyInUse(bonus.id, Money.zero);
+            expect(trip(), rs(14000));
+            expect(ready().day.allowance, rs(125));
+            // Dec 15 (21 days): 2,754 ÷ 21 = 131.14 → 131.
+            expect((await openOn(PersonaA.dec(15))).day.allowance, rs(131));
+          },
+        );
+
+        test('goals not behind: nothing is asked, and it is never asked '
+            'later', () async {
+          await openOn(PersonaA.dec(5));
+          await home.addIncome(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            isSalary: false,
+          );
+          expect(ready().moneyInQuestion, isNull);
+          expect((await services.settings.moneyInUse()).values, [Money.zero]);
+          // It can still be changed from the entry; goals take nothing.
+          final entry = (await services.transactions.between(
+            PersonaA.dec(5),
+            PersonaA.dec(5),
+          )).singleWhere((t) => t.type == TxnType.income);
+          expect((await home.moneyInChoice(entry))!.goalsTake, Money.zero);
+        });
+      });
     });
 
     // -----------------------------------------------------------------------
@@ -872,6 +984,115 @@ void main() {
           expect(s.day.allowance, rs(1346));
         },
       );
+
+      // ADR-0016 / B-16 (CEO 2026-12-21: the goal keeps its money). A late
+      // entry dated in closed December re-closes it on the next open; today
+      // is never lowered, a higher number is offered as a raise.
+      group('re-close after a late edit (B-16)', () {
+        DateTime dec20() => DateTime(2026, 12, 20, 12);
+
+        test('carried ₹3,200; a ₹2,000 Dec 20 spend found later: carry '
+            '₹1,200', () async {
+          final pending = await closeDecemberWith(rs(48554));
+          await home.decideLeftover(pending, const LeftoverCarryOver());
+          expect((await openOn(PersonaA.jan(6))).day.allowance, rs(1531));
+          await home.addSpend(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            paidAt: dec20(),
+          );
+          final s = await openOn(PersonaA.jan(6));
+          expect(s.budget.carriedOver, rs(1200), reason: '3,200 − 2,000');
+          expect(s.day.allowance, rs(1531), reason: 'today never lowered');
+          // Home says so once (ADR-0016 §6).
+          expect(home.takeChangedMonths().single.start, PersonaA.dec(5));
+          expect(home.takeChangedMonths(), isEmpty);
+          // Jan 7: (42,754 + 1,200) ÷ 29 = 43,954 ÷ 29 = 1,515.66 → 1,515.
+          expect((await openOn(PersonaA.jan(7))).day.allowance, rs(1515));
+        });
+
+        test('to Savings ₹3,200; the late ₹2,000 spend: Savings keeps '
+            '₹15,200, January carries −₹2,000', () async {
+          final pending = await closeDecemberWith(rs(48554));
+          await home.decideLeftover(
+            pending,
+            const LeftoverToGoal(PersonaA.savingsId),
+          );
+          expect((await openOn(PersonaA.jan(6))).day.allowance, rs(1425));
+          await home.addSpend(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            paidAt: dec20(),
+          );
+          final s = await openOn(PersonaA.jan(6));
+          expect(s.budget.carriedOver, rs(-2000));
+          expect(s.day.allowance, rs(1425), reason: 'today never lowered');
+          final before = await services.goals.balancesBefore(PersonaA.jan(5));
+          expect(before[PersonaA.savingsId], rs(15200), reason: 'kept');
+          // Jan 7: (42,754 − 2,000) ÷ 29 = 40,754 ÷ 29 = 1,405.31 → 1,405.
+          expect((await openOn(PersonaA.jan(7))).day.allowance, rs(1405));
+        });
+
+        test('a late ₹1,000 refund dated Dec 20 raises the carry to ₹4,200 '
+            'and is offered today', () async {
+          final pending = await closeDecemberWith(rs(48554));
+          await home.decideLeftover(pending, const LeftoverCarryOver());
+          await openOn(PersonaA.jan(6));
+          await services.transactions.upsert(
+            LedgerTransaction(
+              id: 'late-refund',
+              type: TxnType.refund,
+              direction: TxnDirection.credit,
+              amount: rs(1000),
+              accountId: PersonaA.hdfcId,
+              date: PersonaA.dec(20),
+              timestamp: dec20().toUtc(),
+              status: TxnStatus.confirmed,
+              source: TxnSource.manual,
+            ),
+          );
+          final s = await openOn(PersonaA.jan(6));
+          expect(s.budget.carriedOver, rs(4200));
+          expect(s.day.allowance, rs(1531), reason: 'kept until Refresh');
+          // 46,954 ÷ 30 = 1,565.13 → 1,565.
+          expect(s.raiseTo, rs(1565));
+        });
+
+        test('deleting the late spend puts the ₹3,200 back', () async {
+          final pending = await closeDecemberWith(rs(48554));
+          await home.decideLeftover(pending, const LeftoverCarryOver());
+          await home.addSpend(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            paidAt: dec20(),
+          );
+          await openOn(PersonaA.jan(6));
+          final late = (await services.transactions.between(
+            PersonaA.dec(20),
+            PersonaA.dec(20),
+          )).where((t) => t.amount == rs(2000)).single;
+          await home.deleteEntry(late.id);
+          expect((await openOn(PersonaA.jan(6))).budget.carriedOver, rs(3200));
+          // Jan 7: 45,954 ÷ 29 = 1,584.62 → 1,584.
+          expect((await openOn(PersonaA.jan(7))).day.allowance, rs(1584));
+        });
+
+        test('still undecided: the leftover shrinks to ₹1,200 and waits; '
+            'the 2-day default counts from the first close', () async {
+          await closeDecemberWith(rs(48554));
+          await home.addSpend(
+            amount: rs(2000),
+            accountId: PersonaA.hdfcId,
+            paidAt: dec20(),
+          );
+          final s = await openOn(PersonaA.jan(6));
+          expect(s.pendingLeftovers.single.leftover, rs(1200));
+          final jan7 = await openOn(PersonaA.jan(7));
+          expect(jan7.pendingLeftovers, isEmpty);
+          final before = await services.goals.balancesBefore(PersonaA.jan(5));
+          expect(before[PersonaA.savingsId], rs(12000 + 1200));
+        });
+      });
     });
   });
 

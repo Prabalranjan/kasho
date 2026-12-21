@@ -156,6 +156,7 @@ void main() {
       );
       await tester.pumpWidget(
         KashoApp(
+          firstPaymentGuide: false,
           openDatabase: () {
             final db = opened.isEmpty ? first : open();
             opened.add(db);

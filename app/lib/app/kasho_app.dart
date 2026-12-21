@@ -26,6 +26,9 @@ import 'amount_privacy.dart';
 import 'appearance.dart';
 import 'backup/backup_key.dart';
 import 'capture/capture_module.dart';
+import 'capture/capture_settings.dart';
+import 'capture/first_payment_guide.dart';
+import 'demo/demo_seed.dart';
 import 'home_controller.dart';
 import 'kasho_services.dart';
 import 'kasho_settings.dart';
@@ -50,8 +53,13 @@ class KashoApp extends StatefulWidget {
     this.now = DateTime.now,
     this.lockStopwatch = Stopwatch.new,
     this.seedWhenEmpty,
+    this.firstPaymentGuide = true,
     super.key,
   });
+
+  /// Shows the first-payment guide on home (CEO 2026-12-21). Off in the
+  /// demo build and in tests of other flows that open home.
+  final bool firstPaymentGuide;
 
   /// Fills an empty install before setup would show: the Kasho Demo build
   /// passes `seedDemo` (WP 1f-01). Null in the real app.
@@ -136,6 +144,7 @@ class _KashoAppState extends State<KashoApp> {
         now: widget.now,
         lockStopwatch: widget.lockStopwatch,
         seedWhenEmpty: widget.seedWhenEmpty,
+        firstPaymentGuide: widget.firstPaymentGuide,
       ),
     ),
   );
@@ -153,8 +162,10 @@ class _Root extends StatefulWidget {
     this.deviceAuth,
     this.today,
     this.seedWhenEmpty,
+    this.firstPaymentGuide = true,
   });
 
+  final bool firstPaymentGuide;
   final Future<void> Function(KashoServices services)? seedWhenEmpty;
   final Appearance appearance;
   final DeviceAuth? deviceAuth;
@@ -404,6 +415,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       await CaptureModule.of(_services).settings.setSince(finished);
       // B-26: a captured spend timed before this is in setup's numbers.
       await _services.settings.setSetupFinishedAt(finished);
+      // CEO 2026-12-21: guide the new user to turn on tracking, then to a
+      // first payment Kasho learns from.
+      await CaptureModule.of(_services).settings
+          .setFirstPaymentStep(FirstPaymentStep.turnOn);
     } on Object catch (e) {
       debugPrint('Capture cut-off failed: ${e.runtimeType}');
     }
@@ -643,6 +658,13 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       onOpenSettings: _openSettings,
       onRefreshPayments: _refreshPayments,
       onEditPlan: () => _editPlan(home, privacy),
+      guide: kashoDemo || !widget.firstPaymentGuide
+          ? null
+          : FirstPaymentGuide(
+              settings: CaptureModule.of(_services).settings,
+              bridge: CaptureModule.of(_services).bridge,
+              today: _today,
+            ),
     ),
     _ResetFailed() => _ResetFailedView(onBack: _start),
     _Broken() => const Scaffold(

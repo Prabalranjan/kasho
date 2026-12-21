@@ -153,4 +153,96 @@ void main() {
     expect((await closes.latest())!.cycle, dec);
     expect(await db.select(db.goalCycleEntries).get(), hasLength(1));
   });
+
+  group('re-close after a late edit (ADR-0016)', () {
+    late DriftTransactionRepository txns;
+
+    setUp(() async {
+      txns = DriftTransactionRepository(db);
+      await DriftAccountRepository(db).upsert(hdfc());
+    });
+
+    test('a write dated in a closed cycle marks the oldest one stale; one '
+        'in the running cycle does not', () async {
+      await closes.save(close(dec, 100), closedOn: jan.start);
+      await closes.save(close(jan, 100), closedOn: feb.start);
+      await txns.upsert(spend('now', CalendarDate(2027, 2, 10)));
+      expect(await closes.staleFrom(), isNull);
+      await txns.upsert(spend('jan', CalendarDate(2027, 1, 20)));
+      expect(await closes.staleFrom(), jan.start);
+      await txns.upsert(spend('dec', CalendarDate(2026, 12, 20)));
+      expect(await closes.staleFrom(), dec.start);
+      // A later write never moves it forward again.
+      await txns.upsert(spend('jan2', CalendarDate(2027, 1, 21)));
+      expect(await closes.staleFrom(), dec.start);
+    });
+
+    test('moving an entry out of a closed cycle and deleting one both '
+        'count', () async {
+      await txns.upsert(spend('a', CalendarDate(2026, 12, 20)));
+      await txns.upsert(spend('b', CalendarDate(2026, 12, 21)));
+      await closes.save(close(dec, 100), closedOn: jan.start);
+      await txns.upsert(spend('a', CalendarDate(2027, 1, 6)));
+      expect(await closes.staleFrom(), dec.start, reason: 'old date');
+      await closes.reopenFrom(dec.start);
+      await closes.save(close(dec, 100), closedOn: jan.start);
+      await txns.delete('b');
+      expect(await closes.staleFrom(), dec.start);
+    });
+
+    test('reopenFrom removes that close and later ones, clears the mark, '
+        'and keeps the first "before" for takeReopened', () async {
+      const entry = GoalCycleResult(
+        goalId: 'savings',
+        savedBefore: Money.zero,
+        credited: Money.rupees(12000),
+        spent: Money.zero,
+        released: Money.zero,
+      );
+      await closes.save(close(dec, 3200, goals: [entry]), closedOn: jan.start);
+      await closes.decide(
+        dec.start,
+        const LeftoverOutcome(
+          goalId: 'savings',
+          toGoal: Money.rupees(3200),
+          carriedOver: Money.zero,
+        ),
+        decidedOn: jan.start,
+      );
+      await closes.save(close(jan, -50), closedOn: feb.start);
+      await txns.upsert(spend('x', CalendarDate(2026, 12, 20)));
+
+      final removed = await closes.reopenFrom(dec.start);
+      expect([for (final c in removed) c.cycle], [dec, jan]);
+      expect(removed.first.outcome!.toGoal, const Money.rupees(3200));
+      expect(await closes.latest(), isNull);
+      expect(await db.select(db.goalCycleEntries).get(), isEmpty);
+      expect(await closes.staleFrom(), isNull);
+
+      // Closed again with a replayed decision, then reopened once more:
+      // the first "before" is kept.
+      await closes.save(
+        close(dec, 1200),
+        closedOn: jan.start,
+        outcome: const LeftoverOutcome(
+          goalId: 'savings',
+          toGoal: Money.rupees(3200),
+          carriedOver: Money.rupees(-2000),
+        ),
+        decidedOn: jan.start,
+      );
+      final again = await closes.latest();
+      expect(again!.outcome!.carriedOver, const Money.rupees(-2000));
+      expect(again.outcome!.goalId, 'savings');
+      await closes.reopenFrom(dec.start);
+      final before = await closes.takeReopened();
+      expect(
+        [for (final c in before) c.leftover],
+        [const Money.rupees(3200), const Money.rupees(-50)],
+      );
+      expect(before.first.decidedOn, jan.start);
+      expect(before.last.outcome!.carriedOver, const Money.rupees(-50));
+      expect(await closes.takeReopened(), isEmpty);
+    });
+  });
 }

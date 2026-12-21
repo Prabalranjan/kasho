@@ -100,7 +100,29 @@ abstract interface class CycleCloseRepository {
   /// Cycles close in order with no gaps: throws [StateError] if the cycle is
   /// already closed or does not start the day after the latest closed one.
   /// A zero or negative leftover is carried over at once (no decision).
-  Future<ClosedCycle> save(CycleClose close, {required CalendarDate closedOn});
+  /// A re-close (ADR-0016 §4) passes the replayed [outcome] and its
+  /// [decidedOn]; it is stored as is, whatever the leftover's sign.
+  Future<ClosedCycle> save(
+    CycleClose close, {
+    required CalendarDate closedOn,
+    LeftoverOutcome? outcome,
+    CalendarDate? decidedOn,
+  });
+
+  /// Start of the oldest closed cycle a late edit changed (ADR-0016 §1):
+  /// a transaction saved, edited or deleted on a day a close covers. Null
+  /// when every close is up to date.
+  Future<CalendarDate?> staleFrom();
+
+  /// Removes the close (and goal entries) of the cycle starting
+  /// [cycleStart] and of every later cycle, clears [staleFrom], and returns
+  /// what was removed, oldest first, so the leftover decisions can be
+  /// replayed when the cycles close again (ADR-0016 §3).
+  Future<List<ClosedCycle>> reopenFrom(CalendarDate cycleStart);
+
+  /// Every close [reopenFrom] removed since the last call, as it was before
+  /// its first re-close (oldest first), then forgotten (ADR-0016 §6).
+  Future<List<ClosedCycle>> takeReopened();
 
   /// Closed cycles whose positive leftover is still undecided, oldest first.
   Future<List<ClosedCycle>> pending();

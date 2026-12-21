@@ -7,6 +7,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasho/core/money.dart';
 import 'package:kasho/domain/budget/budget_engine.dart';
+import 'package:kasho/domain/budget/cycle.dart';
 import 'package:kasho/domain/budget/cycle_close.dart';
 import 'package:kasho/domain/budget/default_budget_engine.dart';
 import 'package:kasho/domain/goals/goal.dart';
@@ -459,6 +460,63 @@ void main() {
       );
       expect(record.isPending, isTrue);
       expect(record.defaultDecisionDay, jan(7));
+    });
+  });
+
+  // ADR-0016 §4, CEO 2026-12-21: the goal keeps its money.
+  group('replayLeftover', () {
+    final december = Cycle(start: dec(5), end: jan(4));
+    ClosedCycle was(LeftoverOutcome? outcome) => ClosedCycle(
+      cycle: december,
+      closedOn: jan(5),
+      leftover: rs(3200),
+      outcome: outcome,
+    );
+
+    test('to goal: the goal keeps ₹3,200, the difference carries', () {
+      final o = replayLeftover(
+        rs(1200),
+        was(
+          LeftoverOutcome(
+            goalId: 'g',
+            toGoal: rs(3200),
+            carriedOver: Money.zero,
+          ),
+        ),
+      )!;
+      expect(o.goalId, 'g');
+      expect(o.toGoal, rs(3200));
+      expect(o.carriedOver, rs(-2000));
+    });
+
+    test('split ₹1,200 to the goal: a bigger leftover carries the rest', () {
+      final o = replayLeftover(
+        rs(4200),
+        was(
+          LeftoverOutcome(goalId: 'g', toGoal: rs(1200), carriedOver: rs(2000)),
+        ),
+      )!;
+      expect(o.toGoal, rs(1200));
+      expect(o.carriedOver, rs(3000));
+    });
+
+    test('carry over carries the whole new leftover, even negative', () {
+      final o = replayLeftover(
+        rs(-500),
+        was(
+          LeftoverOutcome(
+            goalId: null,
+            toGoal: Money.zero,
+            carriedOver: rs(3200),
+          ),
+        ),
+      )!;
+      expect(o.goalId, isNull);
+      expect(o.carriedOver, rs(-500));
+    });
+
+    test('still pending stays pending', () {
+      expect(replayLeftover(rs(1200), was(null)), isNull);
     });
   });
 }

@@ -162,6 +162,9 @@ enum EntryAction {
 
   /// Change a typed spend or money in with the add sheet (B-36).
   edit,
+
+  /// Where an extra money in goes (B-90).
+  moneyIn,
 }
 
 /// One entry's line-item details (v3 §7): amount, when, who, what, which
@@ -295,6 +298,15 @@ class EntryDetailSheet extends StatelessWidget {
                   DetailRow(dense: true, label: 'Note', value: note),
               ],
             ),
+            // B-90: extra money in can be moved between goals and spending.
+            if (txn.type == TxnType.income && !entry.waitsForReview) ...[
+              const SizedBox(height: KashoTokens.s3),
+              QuietButton(
+                key: const Key('entry-money-in'),
+                label: 'Where this money goes',
+                onPressed: () => Navigator.of(context).pop(EntryAction.moneyIn),
+              ),
+            ],
           ],
         ),
       ),

@@ -193,6 +193,31 @@ LeftoverOutcome resolveLeftover(Money leftover, LeftoverDecision decision) {
   }
 }
 
+/// The user's earlier leftover decision applied to a re-closed cycle's new
+/// [leftover] (ADR-0016 §4, CEO 2026-12-21: the goal keeps its money).
+///
+/// - Money that went to a goal stays there, the same amount; the
+///   difference, more or less, is carried over (possibly negative).
+/// - A carry-over carries the whole new leftover.
+/// - A decision still pending stays pending (null), as does one never
+///   made; a zero or negative leftover then carries over on save.
+LeftoverOutcome? replayLeftover(Money leftover, ClosedCycle previous) {
+  final old = previous.outcome;
+  if (old == null) return null;
+  if (old.toGoal.isPositive) {
+    return LeftoverOutcome(
+      goalId: old.goalId,
+      toGoal: old.toGoal,
+      carriedOver: leftover - old.toGoal,
+    );
+  }
+  return LeftoverOutcome(
+    goalId: null,
+    toGoal: Money.zero,
+    carriedOver: leftover,
+  );
+}
+
 /// True if [goal] can receive leftover money decided on [asOf]: it is active
 /// or reached and, for a by-date goal, its deadline is after [asOf] (money
 /// sent to a goal past its deadline would only be released again).

@@ -46,6 +46,20 @@ final class CycleCloseService {
   /// First tracked day; the first cycle to close is the one containing it.
   final CalendarDate trackingStart;
 
+  /// Re-closed cycles whose leftover changed since the last call, oldest
+  /// first, each as it was before and as it is now; then forgotten, so the
+  /// purse says so once (ADR-0016 §6). Works across a background run: the
+  /// "before" side is stored by [CycleCloseRepository.reopenFrom].
+  Future<List<({ClosedCycle before, ClosedCycle after})>> takeChanged() async {
+    final result = <({ClosedCycle before, ClosedCycle after})>[];
+    for (final before in await closes.takeReopened()) {
+      final after = await closes.forCycle(before.cycle.start);
+      if (after == null || after.leftover == before.leftover) continue;
+      result.add((before: before, after: after));
+    }
+    return result;
+  }
+
   /// Tail of the running [catchUp] chain: calls run one after another, so
   /// two triggers on the same morning never close the same cycle twice.
   Future<void> _running = Future<void>.value();
@@ -66,6 +80,13 @@ final class CycleCloseService {
 
   Future<List<ClosedCycle>> _catchUp(CalendarDate today) async {
     final closed = <ClosedCycle>[];
+    // ADR-0016: a late edit dated in a closed cycle re-closes it and every
+    // later one, replaying the user's decisions on the new leftovers.
+    final stale = await closes.staleFrom();
+    final previous = <CalendarDate, ClosedCycle>{
+      if (stale != null)
+        for (final c in await closes.reopenFrom(stale)) c.cycle.start: c,
+    };
     await applyDueDefaults(today);
     final last = await closes.latest();
     var cycle = last == null
@@ -74,7 +95,19 @@ final class CycleCloseService {
     while (cycle.end.isBefore(today)) {
       await _applyDefaults(today, force: true);
       final close = engine.closeCycle(await loadInput(cycle));
-      closed.add(await closes.save(close, closedOn: today));
+      final before = previous[cycle.start];
+      final outcome = before == null
+          ? null
+          : replayLeftover(close.leftover, before);
+      final saved = await closes.save(
+        close,
+        // A re-close keeps the first close's day, so a pending leftover's
+        // grace period is not restarted.
+        closedOn: before?.closedOn ?? today,
+        outcome: outcome,
+        decidedOn: outcome == null ? null : before?.decidedOn ?? today,
+      );
+      closed.add(saved);
       cycle = calendar.nextCycle(cycle);
     }
     return closed;

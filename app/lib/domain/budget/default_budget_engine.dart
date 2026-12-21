@@ -20,7 +20,8 @@ import 'salary_attribution.dart';
 /// How a cycle is evaluated (BLUEPRINT §4.2):
 /// 1. **Base** = income − fixed-cost reserve − opening liabilities.
 ///    Income is the salary funding this cycle, else the expected salary
-///    (A-12), plus any extra income (bonus, cashback; B-02). A fixed cost reserves its max until a linked payment arrives,
+///    (A-12), plus any extra income (bonus, cashback; B-02). Extra income
+///    the user kept for spending (B-90) is left out when goals are planned. A fixed cost reserves its max until a linked payment arrives,
 ///    then its actual amount (surplus released A-02, overflow A-03).
 /// 2. **Goal reserves**: goals that existed at cycle start are planned against
 ///    the base. A goal created mid-cycle is planned on its creation day
@@ -225,6 +226,14 @@ final class DefaultBudgetEngine implements BudgetEngine {
       knownThrough,
     );
     final base = income - fixed.reserve - liabilities;
+    // B-90: money in the user kept for spending is never planned for goals.
+    final keptForSpending = Money.sum(
+      upTo.where((t) => t.type == TxnType.income).map((t) {
+        final kept = input.moneyInForSpending[t.id];
+        if (kept == null || !kept.isPositive) return Money.zero;
+        return kept > t.amount ? t.amount : kept;
+      }),
+    );
     // ADR-0010 §6: carried-over money joins free money but never changes the
     // reserves planned at cycle start, so a deficit can't cut goals. A goal
     // created mid-cycle plans from what is really left, carry included.
@@ -271,7 +280,8 @@ final class DefaultBudgetEngine implements BudgetEngine {
           released -
           effects.netSpend -
           effects.goalOverflow -
-          effects.extraGoalSaving +
+          effects.extraGoalSaving -
+          keptForSpending +
           (planDay == cycle.start ? Money.zero : carried);
       final plan = planner.plan(
         GoalPlanInput(

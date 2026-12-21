@@ -40,7 +40,13 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     await tester.pumpWidget(
-      KashoApp(openDatabase: () => db, today: () => CalendarDate(2026, 12, 1)),
+      KashoApp(
+        openDatabase: () => db,
+        today: () => CalendarDate(2026, 12, 1),
+        // The first-payment guide has its own tests (first_payment_test,
+        // first_payment_sheets_test); here it would cover home after setup.
+        firstPaymentGuide: false,
+      ),
     );
     await settle(tester);
   }

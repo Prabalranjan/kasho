@@ -10,6 +10,7 @@ import '../../core/money.dart';
 import '../budget/cycle.dart';
 import '../ledger/ledger.dart';
 import 'account_resolver.dart';
+import 'capture_shape.dart';
 import 'capture_text.dart';
 import 'fingerprint.dart';
 import 'merchant.dart';
@@ -29,10 +30,20 @@ final class CaptureContext {
     this.salaryRemitters = const {},
     this.closedThrough,
     this.categories = const NoCategorySuggester(),
+    this.learnedShapes = const {},
+    this.reviewEverything = false,
   });
 
   /// Account matching (with learned mappings).
   final AccountResolver resolver;
+
+  /// Alert kinds the user confirmed once ([captureShape]): read like a
+  /// verified wording from then on (CEO 2026-12-21).
+  final Set<String> learnedShapes;
+
+  /// True while the first-payment guide waits for the first alert: every
+  /// alert goes to To review until the user confirms one.
+  final bool reviewEverything;
 
   /// Day of month the salary arrives.
   final int salaryDay;
@@ -200,7 +211,11 @@ final class _Builder {
   /// Base reasons every draft shares, weakest last.
   ReviewReason? _base(Iterable<ResolvedAccount> accounts) {
     if (accounts.any((a) => !a.strong)) return ReviewReason.unknownAccount;
-    if (p.confidence != Confidence.high) return ReviewReason.unverifiedFormat;
+    if (c.reviewEverything) return ReviewReason.unverifiedFormat;
+    if (p.confidence != Confidence.high &&
+        !c.learnedShapes.contains(captureShape(n, p))) {
+      return ReviewReason.unverifiedFormat;
+    }
     final closed = c.closedThrough;
     if (closed != null && !date.isAfter(closed)) {
       return ReviewReason.closedCycle;
