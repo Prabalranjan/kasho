@@ -938,18 +938,9 @@ class _DueDay extends StatelessWidget {
   );
 }
 
-Widget _errorText(BuildContext context, String? error) {
-  if (error == null) return const SizedBox();
-  return Padding(
-    padding: const EdgeInsets.only(top: KashoTokens.s3),
-    child: Text(
-      error,
-      style: KashoType.callout.copyWith(
-        color: KashoTokens.of(context).attention,
-      ),
-    ),
-  );
-}
+/// A sheet's error, scrolled into view when it appears (CEO 2026-12-22).
+Widget _errorText(BuildContext context, String? error) =>
+    error == null ? const SizedBox() : FieldMessage(error);
 
 /// What [BillSheet] returns.
 final class BillForm {

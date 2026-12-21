@@ -156,7 +156,6 @@ class _BankSheetState extends State<_BankSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = KashoTokens.of(context);
     return KashoSheet(
       title: 'Another bank account',
       action: PrimaryButton(
@@ -186,14 +185,7 @@ class _BankSheetState extends State<_BankSheet> {
               hint: 'Balance right now',
               helper: 'It becomes part of your daily limit this month',
             ),
-            if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s2),
-                child: Text(
-                  error,
-                  style: KashoType.callout.copyWith(color: t.attention),
-                ),
-              ),
+            if (_error case final error?) FieldMessage(error),
             if (widget.initial != null)
               TextButton(
                 key: const Key('remove-other-bank'),

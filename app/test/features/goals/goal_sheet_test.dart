@@ -162,4 +162,81 @@ void main() {
     await save(tester);
     expect(popped?.amount, rs(150000));
   });
+
+  group('with the keyboard open (CEO 2026-12-22)', () {
+    // A tall phone (S26 Ultra class, 412 × 915 dp) with a 330 dp keyboard.
+    const keyboard = 330.0;
+
+    Future<void> openWithKeyboard(WidgetTester tester, GoalCapacity cap) async {
+      await open(tester, cap);
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard * 3);
+      await tester.pumpAndSettle();
+    }
+
+    double visibleBottom(WidgetTester tester) =>
+        tester.view.physicalSize.height / tester.view.devicePixelRatio -
+        keyboard;
+
+    void expectRightUnder(WidgetTester tester, Key field, Finder message) {
+      final top = tester.getTopLeft(message).dy;
+      final fieldBottom = tester.getBottomLeft(find.byKey(field)).dy;
+      expect(top, greaterThanOrEqualTo(fieldBottom));
+      expect(top - fieldBottom, lessThan(24));
+    }
+
+    void expectVisible(WidgetTester tester, Finder f) {
+      expect(f.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(f).dy,
+        lessThanOrEqualTo(visibleBottom(tester)),
+      );
+    }
+
+    testWidgets('a bad amount shows its error right under the amount, above '
+        'the keyboard', (tester) async {
+      await openWithKeyboard(tester, capacity());
+      await fill(tester, 'Trip', '0');
+      await tester.showKeyboard(find.byKey(const Key('goal-amount')));
+      await save(tester);
+      expect(popped, isNull);
+      final error = find.byKey(const Key('goal-error'));
+      expect(errorText(tester), 'Enter the target, e.g. 20000');
+      expectVisible(tester, error);
+      expectRightUnder(tester, const Key('goal-amount'), error);
+      // The error takes the caption's place; Save stays reachable.
+      expect(find.byKey(const Key('goal-cap')), findsNothing);
+      expectVisible(tester, find.byKey(const Key('save-goal')));
+    });
+
+    testWidgets('an over-the-cap error and its fixes sit under the amount, '
+        'visible', (tester) async {
+      await openWithKeyboard(tester, capacity());
+      await fill(tester, 'Trip', '50000');
+      await save(tester);
+      final error = find.byKey(const Key('goal-error'));
+      expect(errorText(tester), startsWith('That needs ₹12,500 a month'));
+      expectVisible(tester, error);
+      expectRightUnder(tester, const Key('goal-amount'), error);
+      expectVisible(tester, find.byKey(const Key('goal-fix-0')));
+      expectVisible(tester, find.byKey(const Key('goal-fix-1')));
+    });
+
+    testWidgets('a missing name shows under the name, scrolled back into '
+        'view', (tester) async {
+      await openWithKeyboard(tester, capacity());
+      await fill(tester, '', '5000');
+      // Scroll the form to its end, so the name field is out of view.
+      await tester.drag(
+        find.byKey(const Key('goal-amount')),
+        const Offset(0, -600),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('goal-name')).hitTestable(), findsNothing);
+      await save(tester);
+      final error = find.byKey(const Key('goal-error'));
+      expect(errorText(tester), 'What is it for? e.g. Goa trip');
+      expectVisible(tester, error);
+      expectRightUnder(tester, const Key('goal-name'), error);
+    });
+  });
 }

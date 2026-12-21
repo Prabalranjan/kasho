@@ -44,6 +44,10 @@ final class GoalForm {
 
 enum _Shape { byDate, monthly }
 
+/// The field an error belongs to; it is shown directly under that field
+/// (CEO 2026-12-22), never at the bottom of the sheet.
+enum _Field { name, amount, date }
+
 /// The sheet; pops a [GoalForm] on Save.
 class GoalSheet extends StatefulWidget {
   /// Creates the sheet as of [today].
@@ -81,6 +85,17 @@ class _GoalSheetState extends State<GoalSheet> {
       widget.initial?.deadline ?? _endOfMonth(widget.today.addMonths(3));
   late bool _surprise = widget.initial?.surprise ?? false;
   String? _error;
+
+  /// Where [_error] is shown.
+  _Field _errorAt = _Field.amount;
+
+  /// How [_error] reads: an error blocks Save; a warning (allowed, worth
+  /// knowing) uses the same slot under its field.
+  FieldTone _errorTone = FieldTone.error;
+
+  /// Bumped on every failed Save, so a repeated error scrolls into view
+  /// again ([FieldMessage]).
+  int _errorGen = 0;
 
   /// One-tap fixes shown under [_error] (B-07): label and action.
   List<(String, VoidCallback)> _fixes = const [];
@@ -155,9 +170,16 @@ class _GoalSheetState extends State<GoalSheet> {
     _fixes = const [];
   });
 
-  void _fail(String message) => setState(() {
+  void _fail(
+    _Field at,
+    String message, [
+    List<(String, VoidCallback)> fixes = const [],
+  ]) => setState(() {
     _error = message;
-    _fixes = const [];
+    _errorAt = at;
+    _errorTone = FieldTone.error;
+    _errorGen++;
+    _fixes = fixes;
   });
 
   void _save() {
@@ -172,7 +194,7 @@ class _GoalSheetState extends State<GoalSheet> {
         amount == initial.amount &&
         deadline == initial.deadline;
     if (_name.text.trim().isEmpty) {
-      _fail('What is it for? e.g. Goa trip');
+      _fail(_Field.name, 'What is it for? e.g. Goa trip');
     } else if (planKept) {
       Navigator.pop(
         context,
@@ -185,17 +207,15 @@ class _GoalSheetState extends State<GoalSheet> {
       );
     } else if (amount == null || !amount.isPositive) {
       _fail(
+        _Field.amount,
         _shape == _Shape.byDate
             ? 'Enter the target, e.g. 20000'
             : 'Enter the amount a month, e.g. 2000',
       );
     } else if (_shape == _Shape.byDate && !_by.isAfter(widget.today)) {
-      _fail('Pick a date after today');
+      _fail(_Field.date, 'Pick a date after today');
     } else if (_overCap(amount) case (final message, final fixes)) {
-      setState(() {
-        _error = message;
-        _fixes = fixes;
-      });
+      _fail(_Field.amount, message, fixes);
     } else {
       Navigator.pop(
         context,
@@ -209,10 +229,45 @@ class _GoalSheetState extends State<GoalSheet> {
     }
   }
 
+  /// The error or warning for [field], if it has one, with its fixes
+  /// (B-07).
+  Widget? _errorFor(_Field field) {
+    final error = _error;
+    if (error == null || _errorAt != field) return null;
+    return FieldMessage(
+      error,
+      key: ValueKey(('goal-error', _errorGen)),
+      tone: _errorTone,
+      textKey: const Key('goal-error'),
+      actions: [
+        for (final (i, (label, fix)) in _fixes.indexed)
+          KashoChip(key: Key('goal-fix-$i'), label: label, onTap: fix),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = KashoTokens.of(context);
     final byDate = _shape == _Shape.byDate;
+    // One slot under the amount: the cap caption, or a warning or error
+    // in its place, so the message is next to the field it is about.
+    final amountMessage =
+        _errorFor(_Field.amount) ??
+        switch (widget.capacity) {
+          final cap? => FieldMessage(
+            cap.isFull
+                ? 'Bills and your current goals already use the savings '
+                      'share of this month'
+                : 'You can save up to '
+                      '${formatRupees(cap.monthlyMax)} a month — keeps '
+                      'about ${formatRupees(cap.dailyKept)} a day for '
+                      'spending',
+            tone: FieldTone.caption,
+            textKey: const Key('goal-cap'),
+          ),
+          null => null,
+        };
     return KashoSheet(
       title: widget.initial == null ? 'Add a goal' : 'Edit goal',
       header: KashoSegmented<_Shape>(
@@ -244,6 +299,7 @@ class _GoalSheetState extends State<GoalSheet> {
               hint: 'Goa trip, new phone, emergency fund…',
               textCapitalization: TextCapitalization.sentences,
             ),
+            ?_errorFor(_Field.name),
             const SizedBox(height: KashoTokens.s3),
             KashoTextField(
               key: const Key('goal-amount'),
@@ -254,21 +310,7 @@ class _GoalSheetState extends State<GoalSheet> {
               prefix: '₹ ',
               hint: byDate ? 'How much in all' : 'How much each month',
             ),
-            if (widget.capacity case final cap?)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s2),
-                child: Text(
-                  cap.isFull
-                      ? 'Bills and your current goals already use the savings '
-                            'share of this month'
-                      : 'You can save up to '
-                            '${formatRupees(cap.monthlyMax)} a month — keeps '
-                            'about ${formatRupees(cap.dailyKept)} a day for '
-                            'spending',
-                  key: const Key('goal-cap'),
-                  style: KashoType.caption.copyWith(color: t.textSecondary),
-                ),
-              ),
+            ?amountMessage,
             if (byDate) ...[
               const SizedBox(height: KashoTokens.s4),
               Text(
@@ -287,6 +329,7 @@ class _GoalSheetState extends State<GoalSheet> {
                   onChanged: (d) => _by = d,
                 ),
               ),
+              ?_errorFor(_Field.date),
             ],
             const SizedBox(height: KashoTokens.s3),
             DetailRow(
@@ -298,31 +341,6 @@ class _GoalSheetState extends State<GoalSheet> {
                 onChanged: (v) => setState(() => _surprise = v),
               ),
             ),
-            if (_error case final e?)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s3),
-                child: Text(
-                  e,
-                  key: const Key('goal-error'),
-                  style: KashoType.callout.copyWith(color: t.attention),
-                ),
-              ),
-            if (_fixes.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s2),
-                child: Wrap(
-                  spacing: KashoTokens.s2,
-                  runSpacing: KashoTokens.s2,
-                  children: [
-                    for (final (i, (label, fix)) in _fixes.indexed)
-                      KashoChip(
-                        key: Key('goal-fix-$i'),
-                        label: label,
-                        onTap: fix,
-                      ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),

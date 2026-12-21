@@ -52,6 +52,10 @@ class _YearlySheetState extends State<YearlySheet> {
   late CalendarDate _renews = widget.pot?.deadline ?? widget.today.addMonths(1);
   String? _error;
 
+  /// The field [_error] is shown under (0 name, 1 amount, 2 date): next to
+  /// its field, never at the bottom (CEO 2026-12-22).
+  int _errorAt = 0;
+
   @override
   void dispose() {
     _name.dispose();
@@ -61,16 +65,25 @@ class _YearlySheetState extends State<YearlySheet> {
 
   void _save() {
     final amount = parseRupees(_amount.text);
+    void fail(int at, String message) => setState(() {
+      _error = message;
+      _errorAt = at;
+    });
     if (_name.text.trim().isEmpty) {
-      setState(() => _error = 'Name this bill, e.g. Prime');
+      fail(0, 'Name this bill, e.g. Prime');
     } else if (amount == null || !amount.isPositive) {
-      setState(() => _error = 'Enter the amount, e.g. 1499');
+      fail(1, 'Enter the amount, e.g. 1499');
     } else if (_renews.isBefore(widget.today)) {
-      setState(() => _error = 'Pick a renewal date from today on');
+      fail(2, 'Pick a renewal date from today on');
     } else {
       Navigator.pop(context, YearlyForm(_name.text, amount, _renews));
     }
   }
+
+  Widget? _errorFor(int field) => switch (_error) {
+    final e? when _errorAt == field => FieldMessage(e),
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +106,7 @@ class _YearlySheetState extends State<YearlySheet> {
               hint: 'Prime, insurance, school fees…',
               textCapitalization: TextCapitalization.sentences,
             ),
+            ?_errorFor(0),
             const SizedBox(height: KashoTokens.s3),
             KashoTextField(
               key: const Key('yearly-amount'),
@@ -103,6 +117,7 @@ class _YearlySheetState extends State<YearlySheet> {
               prefix: '₹ ',
               hint: 'Amount each renewal',
             ),
+            ?_errorFor(1),
             const SizedBox(height: KashoTokens.s4),
             Text(
               'Renews next on',
@@ -117,14 +132,7 @@ class _YearlySheetState extends State<YearlySheet> {
               semanticLabel: 'Renews on',
               onChanged: (d) => _renews = d,
             ),
-            if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s3),
-                child: Text(
-                  error,
-                  style: KashoType.callout.copyWith(color: t.attention),
-                ),
-              ),
+            ?_errorFor(2),
           ],
         ),
       ),

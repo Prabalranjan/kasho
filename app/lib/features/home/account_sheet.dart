@@ -297,14 +297,7 @@ class _EditAccountSheetState extends State<EditAccountSheet> {
               MovedInField(controller: _movedIn),
             ],
             if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.only(top: KashoTokens.s3),
-                child: Text(
-                  error,
-                  key: const Key('balance-error'),
-                  style: KashoType.callout.copyWith(color: t.attention),
-                ),
-              ),
+              FieldMessage(error, textKey: const Key('balance-error')),
           ],
         ),
       ),
