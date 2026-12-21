@@ -1,8 +1,11 @@
 // Kasho launch video voice-over with Kokoro (local; models from the AI Video project).
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-const P = "C:/Users/Gowtham/Documents/claude/AI Video by Claude code";
-const OUT = "C:/Users/Gowtham/Documents/claude/Bussiness Idea/video/public/audio/vo";
+import { fileURLToPath } from "node:url";
+// KOKORO_HOME: a folder with kokoro-js installed and its models cached.
+const P = process.env.KOKORO_HOME;
+if (!P) throw new Error("Set KOKORO_HOME to the folder with kokoro-js and its models.");
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/audio/vo");
 const tf = await import(pathToFileURL(path.join(P, "node_modules/kokoro-js/node_modules/@huggingface/transformers/dist/transformers.node.mjs")).href);
 tf.env.cacheDir = path.join(P, ".models/hf");
 tf.env.allowLocalModels = true;
