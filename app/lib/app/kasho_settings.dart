@@ -205,6 +205,17 @@ final class KashoSettings {
   /// Remembers [hide] for [hideAmounts].
   Future<void> setHideAmounts(bool hide) => store.write(_hideAmounts, '$hide');
 
+  static const _widgetAmounts = 'widget_show_amounts';
+
+  /// Whether the home-screen widgets show amounts (CEO 2026-12-21: off by
+  /// default; anyone can see a home screen).
+  Future<bool> widgetShowAmounts() async =>
+      (await store.read(_widgetAmounts)) == 'true';
+
+  /// Remembers [show] for [widgetShowAmounts].
+  Future<void> setWidgetShowAmounts(bool show) =>
+      store.write(_widgetAmounts, '$show');
+
   /// Light, dark or system (system when never set or unreadable).
   Future<AppearanceMode> appearance() async => _byName(
     AppearanceMode.values,

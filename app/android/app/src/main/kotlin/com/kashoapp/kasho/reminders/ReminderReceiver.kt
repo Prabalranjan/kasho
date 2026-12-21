@@ -66,6 +66,7 @@ private class ReminderRun(
             engine = e
             ReminderChannel(context, onDone = { main.post { end() } })
                 .register(e.dartExecutor.binaryMessenger)
+            com.kashoapp.kasho.widgets.WidgetChannel(context).register(e.dartExecutor.binaryMessenger)
             e.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(loader.findAppBundlePath(), ENTRY),
                 listOf(kind),

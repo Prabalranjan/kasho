@@ -11,6 +11,7 @@ import '../data/data.dart';
 import '../platform/notification_bridge.dart';
 import 'capture/capture_module.dart';
 import 'kasho_services.dart';
+import 'widgets/home_widget_publisher.dart';
 
 /// Runs one background capture over the database [open] returns; does
 /// nothing when it returns null (no database yet).
@@ -31,7 +32,9 @@ Future<void> runBackgroundCapture({
     final services = KashoServices(db);
     if (await services.settings.load() == null) return;
     // The run posts its alert itself (CaptureService.onSaved).
-    await CaptureModule(services, bridge: bridge).service.run();
+    final result = await CaptureModule(services, bridge: bridge).service.run();
+    // The home-screen widgets show the new numbers without opening Kasho.
+    if (result.saved > 0) await refreshWidgets(services);
   } on Object catch (e) {
     debugPrint('Background capture failed: ${e.runtimeType}');
   } finally {

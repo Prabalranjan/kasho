@@ -17,6 +17,7 @@ import '../../domain/persona/reminder_lines.dart';
 import '../../platform/reminder_bridge.dart';
 import '../home_controller.dart';
 import '../kasho_services.dart';
+import '../widgets/home_widget_publisher.dart';
 
 /// Works out and posts reminders over one database.
 final class ReminderService {
@@ -96,7 +97,10 @@ Future<void> runBackgroundReminder({
   }
   if (db == null) return;
   try {
-    await ReminderService(services: KashoServices(db)).run(k, bridge);
+    final services = KashoServices(db);
+    await ReminderService(services: services).run(k, bridge);
+    // Morning and night: the widgets catch up with the new day.
+    await refreshWidgets(services);
   } on Object catch (e) {
     debugPrint('Reminder failed: ${e.runtimeType}');
   } finally {

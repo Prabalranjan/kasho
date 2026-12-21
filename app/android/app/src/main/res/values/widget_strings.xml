@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_description">What’s left today, with Kasho’s tank</string>
+    <string name="widget_day_week_description">Today and this week, with + Add spend</string>
+    <string name="widget_overview_description">Today, this week, salary day, the month and the next bill</string>
+</resources>

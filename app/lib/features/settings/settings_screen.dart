@@ -6,6 +6,8 @@
 /// purse's voice and privacy. Changes are saved as they are made.
 library;
 
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -282,6 +284,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ('Lively', 'lively colour color tint green red theme', _Category.look),
       ('Hide amounts on open', 'privacy private eye mask', _Category.look),
       (
+        'Show amounts on widgets',
+        'widget home screen privacy amounts',
+        _Category.look,
+      ),
+      (
         'Spend alerts',
         'alert notification notify limit percent big payment warn',
         _Category.alerts,
@@ -318,7 +325,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (_categories.contains(c) &&
           (widget.appearance != null ||
               (label != 'Light or dark' && label != 'Lively')) &&
-          (widget.privacy != null || label != 'Hide amounts on open'))
+          (widget.privacy != null ||
+              (label != 'Hide amounts on open' &&
+                  label != 'Show amounts on widgets')))
         _Found(label, words, c),
     for (final b in _bills) _Found(b.name, 'monthly bill', _Category.bills),
     for (final g in _yearly) _Found(g.name, 'yearly bill', _Category.bills),
@@ -513,6 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: privacy.setHidden,
               ),
             ),
+            _WidgetAmountsRow(settings: _c.services.settings),
           ]),
       ],
       _Category.security => [
@@ -863,6 +873,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 /// A compact due-day picker: the day wheel with three rows.
+/// "Show amounts on widgets" (CEO 2026-12-21): off by default, since anyone
+/// can see a home screen. The widgets follow when Settings closes.
+class _WidgetAmountsRow extends StatefulWidget {
+  const _WidgetAmountsRow({required this.settings});
+
+  final KashoSettings settings;
+
+  @override
+  State<_WidgetAmountsRow> createState() => _WidgetAmountsRowState();
+}
+
+class _WidgetAmountsRowState extends State<_WidgetAmountsRow> {
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final show = await widget.settings.widgetShowAmounts();
+    if (mounted) setState(() => _show = show);
+  }
+
+  Future<void> _set(bool show) async {
+    setState(() => _show = show);
+    try {
+      await widget.settings.setWidgetShowAmounts(show);
+    } on Object {
+      if (mounted) setState(() => _show = !show);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => DetailRow(
+    key: const Key('widget-amounts'),
+    label: 'Show amounts on widgets',
+    caption: 'Off: home-screen widgets show ₹ •••• and the tank only',
+    trailing: Switch(value: _show, onChanged: _set),
+  );
+}
+
 class _DueDay extends StatelessWidget {
   const _DueDay({required this.day, required this.onChanged});
 
