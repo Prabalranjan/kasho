@@ -1291,6 +1291,10 @@ final class HomeController extends ChangeNotifier {
   Future<List<DaySpend>> _week(CalendarDate day) async {
     final start = day.addDays(-6);
     final txns = await transactions.between(start, day);
+    final limits = [
+      for (var i = 0; i < 7; i++)
+        await snapshots.allowanceFor(start.addDays(i)),
+    ];
     return [
       for (var i = 0; i < 7; i++)
         () {
@@ -1301,7 +1305,11 @@ final class HomeController extends ChangeNotifier {
             if (t.type == TxnType.spend) spent += t.amount;
             if (t.type == TxnType.refund) spent -= t.amount;
           }
-          return DaySpend(d, spent.isNegative ? Money.zero : spent);
+          return DaySpend(
+            d,
+            spent.isNegative ? Money.zero : spent,
+            limit: limits[i],
+          );
         }(),
     ];
   }

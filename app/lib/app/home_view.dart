@@ -152,13 +152,26 @@ String typeLabel(TxnType type) => switch (type) {
 /// Spending on one day (the "This week" card).
 final class DaySpend {
   /// Creates a bar.
-  const DaySpend(this.date, this.spent);
+  const DaySpend(this.date, this.spent, {this.limit});
 
   /// The day.
   final CalendarDate date;
 
   /// Spends minus refunds that day (never below zero).
   final Money spent;
+
+  /// That day's limit as fixed at its start (ADR-0005); null when none was
+  /// recorded (before tracking, or a day Kasho wasn't opened).
+  final Money? limit;
+
+  /// How much of [limit] was used (1 = all, more = over), for the tank's
+  /// colours on the day's bar (CEO 2026-12-21); null without a limit.
+  double? get used {
+    final l = limit;
+    if (l == null) return null;
+    if (!l.isPositive) return spent.isPositive ? 1.0 : null;
+    return spent.paise / l.paise;
+  }
 }
 
 /// A bill in the "Bills due soon" card.

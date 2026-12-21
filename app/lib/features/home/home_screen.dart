@@ -197,10 +197,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.addSpendRequests?.addListener(_onAddSpendRequest);
   }
 
-  void _onAddSpendRequest() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _addSpend();
-    });
+  bool _addingFromWidget = false;
+
+  /// A widget's "+ Add spend": waits for Kasho's return animation to finish
+  /// so the sheet slides up smoothly, and never opens twice.
+  Future<void> _onAddSpendRequest() async {
+    if (_addingFromWidget) return;
+    _addingFromWidget = true;
+    try {
+      await Future<void>.delayed(KashoMotion.of(context).step);
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      await _addSpend();
+    } finally {
+      _addingFromWidget = false;
+    }
   }
 
   @override
