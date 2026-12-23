@@ -22,6 +22,7 @@ import '../features/settings/settings_screen.dart';
 import '../platform/backup_key_bridge.dart';
 import '../platform/device_auth.dart';
 import '../platform/document_bridge.dart';
+import '../platform/phone_features.dart';
 import '../platform/widget_bridge.dart';
 import 'amount_privacy.dart';
 import 'appearance.dart';
@@ -319,6 +320,8 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// Home's Refresh button: re-reads alerts still in the shade and saves
   /// the missed ones (the `changes` stream then refreshes home).
   Future<int?> _refreshPayments() async {
+    // An iPhone has no alerts to read: only today's numbers refresh.
+    if (!hasAndroidFeatures) return 0;
     final capture = _capture;
     if (capture == null) return null;
     final result = await capture.service.refresh();
@@ -687,7 +690,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       onRefreshPayments: _refreshPayments,
       onEditPlan: () => _editPlan(home, privacy),
       addSpendRequests: _addSpendRequests,
-      guide: kashoDemo || !widget.firstPaymentGuide
+      guide: kashoDemo || !widget.firstPaymentGuide || !hasAndroidFeatures
           ? null
           : FirstPaymentGuide(
               settings: CaptureModule.of(_services).settings,

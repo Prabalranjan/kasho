@@ -18,6 +18,7 @@ import '../../app/backup/csv_export.dart';
 import '../../app/kasho_services.dart';
 import '../../app/theme/kasho_tokens.dart';
 import '../../platform/document_bridge.dart';
+import '../../platform/phone_features.dart';
 import '../common/components/components.dart';
 import '../common/components/pop_message.dart';
 
@@ -142,13 +143,14 @@ class BackupSection extends StatelessWidget {
           caption: 'One encrypted file, saved where you choose',
           onTap: () => _backUp(context),
         ),
-        DetailRow(
-          key: const Key('backup-recovery'),
-          leading: LucideIcons300.keyRound,
-          label: 'Recovery password',
-          caption: 'To open a backup without Password Manager',
-          onTap: () => _showRecovery(context),
-        ),
+        if (hasAndroidFeatures)
+          DetailRow(
+            key: const Key('backup-recovery'),
+            leading: LucideIcons300.keyRound,
+            label: 'Recovery password',
+            caption: 'To open a backup without Password Manager',
+            onTap: () => _showRecovery(context),
+          ),
         if (restored != null)
           DetailRow(
             key: const Key('backup-restore'),
@@ -158,8 +160,11 @@ class BackupSection extends StatelessWidget {
             onTap: () => _restore(context, restored),
           ),
       ],
-      'No password to remember: the key lives in your Google Password '
-          'Manager, behind your phone’s unlock.',
+      hasAndroidFeatures
+          ? 'No password to remember: the key lives in your Google Password '
+                'Manager, behind your phone’s unlock.'
+          : 'You choose a password for each backup. Kasho can’t recover it, '
+                'so keep it somewhere safe.',
     );
   }
 }
@@ -286,7 +291,7 @@ class _BackupSheetState extends State<_BackupSheet> {
   bool _busy = false;
 
   /// The phone can't keep the backup key: a typed password instead.
-  bool _typed = false;
+  bool _typed = !hasAndroidFeatures;
   String? _error;
 
   @override
@@ -402,8 +407,11 @@ class _BackupSheetState extends State<_BackupSheet> {
               ],
             ] else ...[
               Text(
-                'Your phone can’t save the backup key. Choose a password '
-                'instead.',
+                hasAndroidFeatures
+                    ? 'Your phone can’t save the backup key. Choose a password '
+                          'instead.'
+                    : 'Choose a password for this backup. You need it to '
+                          'restore, and Kasho can’t recover it.',
                 key: const Key('backup-typed-note'),
                 style: KashoType.body.copyWith(color: t.textSecondary),
               ),
@@ -455,6 +463,7 @@ class _RestoreSheetState extends State<_RestoreSheet> {
 
   /// Typing a password: a version 1 file, or the recovery password.
   late bool _typed =
+      !hasAndroidFeatures ||
       BackupCrypto.versionOf(widget.file) != backupFormatManagedKey;
 
   /// A version 2 file's key isn't in Password Manager on this phone.

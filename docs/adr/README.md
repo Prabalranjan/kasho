@@ -21,5 +21,6 @@ ADRs are never edited after acceptance except to change status; a new ADR supers
 | [0014](0014-backup-format.md) | Encrypted backup file, restore and CSV export | Accepted |
 | [0015](0015-passwordless-backup.md) | Passwordless backup: key in Google Password Manager | Accepted |
 | [0016](0016-reclose-after-late-edits.md) | Re-close a month after a late edit (B-16) | Proposed |
+| [0017](0017-ios-cloud-build-sideload.md) | iPhone and iPad by cloud build and sideloading | Proposed |
 
 Template: [`0000-template.md`](0000-template.md)

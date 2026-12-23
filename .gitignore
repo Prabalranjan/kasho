@@ -65,3 +65,7 @@ google-services.json
 /video/raw/
 /video/out/
 /videos/
+
+# iOS app files downloaded from GitHub Actions (ADR-0017)
+*.ipa
+/ios-build/

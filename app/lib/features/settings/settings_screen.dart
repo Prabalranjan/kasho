@@ -31,6 +31,7 @@ import '../../domain/persona/rupee_format.dart';
 import '../../platform/backup_key_bridge.dart';
 import '../../platform/device_auth.dart';
 import '../../platform/document_bridge.dart';
+import '../../platform/phone_features.dart';
 import '../capture/capture_status_screen.dart';
 import '../common/components/components.dart';
 import '../common/components/pop_message.dart';
@@ -228,6 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (switch (c) {
         _Category.look => widget.appearance != null || widget.privacy != null,
         _Category.data => widget.onReset != null,
+        _Category.tracking ||
+        _Category.alerts ||
+        _Category.reminders => hasAndroidFeatures,
         _ => true,
       })
         c,
@@ -323,6 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ('Export payments (CSV)', 'export csv spreadsheet data', _Category.data),
     ])
       if (_categories.contains(c) &&
+          (hasAndroidFeatures || label != 'Show amounts on widgets') &&
           (widget.appearance != null ||
               (label != 'Light or dark' && label != 'Lively')) &&
           (widget.privacy != null ||
@@ -522,7 +527,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: privacy.setHidden,
               ),
             ),
-            _WidgetAmountsRow(settings: _c.services.settings),
+            if (hasAndroidFeatures)
+              _WidgetAmountsRow(settings: _c.services.settings),
           ]),
       ],
       _Category.security => [

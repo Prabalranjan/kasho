@@ -1,0 +1,87 @@
+# Builds an unsigned Kasho.ipa on a cloud Mac (ADR-0017). It is signed later
+# on the user's own PC, so no Apple credentials ever live here. Install it
+# only from a run where every job passed.
+name: iOS build
+
+on:
+  push:
+    branches: ['wp/ios-**']
+    paths: ['app/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - &flutter
+        name: Install Flutter
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - name: Format
+        run: dart format lib test > /dev/null && git diff --exit-code -- lib test
+      - if: always()
+        run: flutter analyze
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --total-shards 4 --shard-index ${{ matrix.shard }}
+
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign --build-number "$((GITHUB_RUN_NUMBER + 100))"
+      - name: Check the app
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          test "$(plist CFBundleIdentifier)" = com.kashoapp.kasho
+          # Without this text iOS kills the app when it asks for Face ID.
+          plist NSFaceIDUsageDescription
+          plist CFBundleVersion
+          ls "$app/Frameworks"
+          # ADR-0009: Kasho refuses to open without an encrypting SQLite.
+          test -f "$app/Frameworks/sqlite3mc.framework/sqlite3mc"
+      - name: Package the IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qry Kasho.ipa Payload && ls -lh Kasho.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kasho-ipa
+          path: app/build/ipa/Kasho.ipa
+          if-no-files-found: error
+          retention-days: 30

@@ -704,4 +704,56 @@ void main() {
       await finish(tester);
     },
   );
+
+  group('on an iPhone (ADR-0017)', () {
+    const iPhone = TargetPlatformVariant({TargetPlatform.iOS});
+
+    testWidgets('Settings hides what only Android can do', (tester) async {
+      await launch(tester);
+      await tester.tap(find.byKey(const Key('open-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-settings')));
+      await settle(tester);
+      expect(find.byKey(const Key('cat-security')), findsOneWidget);
+      expect(find.byKey(const Key('cat-tracking')), findsNothing);
+      expect(find.byKey(const Key('cat-alerts')), findsNothing);
+      expect(find.byKey(const Key('cat-reminders')), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('settings-search')), 'widg');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings-none')), findsOneWidget);
+      await finish(tester);
+    }, variant: iPhone);
+
+    testWidgets('a backup uses a typed password and restores with it', (
+      tester,
+    ) async {
+      await launch(tester);
+      await openSecurity(tester);
+      expect(find.byKey(const Key('backup-recovery')), findsNothing);
+      expect(find.textContaining('Google'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('backup-now')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Google'), findsNothing);
+      for (final key in ['backup-pass-1', 'backup-pass-2']) {
+        await tester.enterText(find.byKey(Key(key)), 'paise-are-sacred');
+      }
+      await tester.tap(find.byKey(const Key('backup-save')));
+      await waitFor(tester, find.text('Backup saved'));
+      final bytes = documents.saved.single.$3;
+      expect(bytes[8], 1, reason: 'format version 1: typed password');
+      expect(bridge.saves, 0);
+      expect(bridge.picks, 0);
+
+      await startRestore(tester, bytes);
+      await tester.enterText(
+        find.byKey(const Key('restore-pass')),
+        'paise-are-sacred',
+      );
+      await tester.tap(find.byKey(const Key('restore-go')));
+      await waitFor(tester, find.text('1 payment'));
+      await finish(tester);
+    }, variant: iPhone);
+  });
 }
