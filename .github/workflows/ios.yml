@@ -72,6 +72,8 @@ jobs:
           plist NSFaceIDUsageDescription
           plist CFBundleVersion
           ls "$app/Frameworks"
+          # Shortcuts finds "Add bank message" through this (ADR-0018).
+          grep -q AddBankMessageIntent "$app/Metadata.appintents/extract.actionsdata"
           # ADR-0009: Kasho refuses to open without an encrypting SQLite.
           test -f "$app/Frameworks/sqlite3mc.framework/sqlite3mc"
       - name: Package the IPA

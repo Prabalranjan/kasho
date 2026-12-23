@@ -715,13 +715,28 @@ void main() {
       await tester.tap(find.byKey(const Key('open-settings')));
       await settle(tester);
       expect(find.byKey(const Key('cat-security')), findsOneWidget);
-      expect(find.byKey(const Key('cat-tracking')), findsNothing);
       expect(find.byKey(const Key('cat-alerts')), findsNothing);
       expect(find.byKey(const Key('cat-reminders')), findsNothing);
 
       await tester.enterText(find.byKey(const Key('settings-search')), 'widg');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('settings-none')), findsOneWidget);
+      await finish(tester);
+    }, variant: iPhone);
+
+    testWidgets('Automatic tracking explains Shortcuts (ADR-0018)', (
+      tester,
+    ) async {
+      await launch(tester);
+      await tester.tap(find.byKey(const Key('open-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-settings')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('cat-tracking')));
+      await settle(tester);
+      expect(find.text('Not set up yet'), findsOneWidget);
+      expect(find.byKey(const Key('iphone-open-shortcuts')), findsOneWidget);
+      expect(find.textContaining('Android'), findsNothing);
       await finish(tester);
     }, variant: iPhone);
 

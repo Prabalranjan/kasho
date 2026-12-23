@@ -177,7 +177,8 @@ abstract final class CapturePackages {
 
 /// Copy of the listener's queue filters in `CapturePackages.kt`, which run
 /// before anything is stored. Kotlin has no tests here, so this copy is
-/// what the tests pin down; keep the patterns identical.
+/// what the tests pin down; keep the patterns identical, also in the iPhone's
+/// `CaptureFilter` (`AppDelegate.swift`, ADR-0018).
 abstract final class CaptureFilter {
   static final _money = RegExp(
     r'(\brs[.:]?|\binr|₹)\s*[0-9]|\b(a/c|acct|debited|credited|upi)\b',

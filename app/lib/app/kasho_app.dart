@@ -320,8 +320,6 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// Home's Refresh button: re-reads alerts still in the shade and saves
   /// the missed ones (the `changes` stream then refreshes home).
   Future<int?> _refreshPayments() async {
-    // An iPhone has no alerts to read: only today's numbers refresh.
-    if (!hasAndroidFeatures) return 0;
     final capture = _capture;
     if (capture == null) return null;
     final result = await capture.service.refresh();

@@ -14,11 +14,13 @@ import '../../core/calendar_date.dart';
 import '../../domain/capture/capture_packages.dart';
 import '../../domain/capture/seen_alert.dart';
 import '../../platform/notification_bridge.dart';
+import '../../platform/phone_features.dart';
 import '../common/components/components.dart';
 import '../common/dates.dart';
 import 'background_help.dart';
 import 'capture_consent_screen.dart';
 import 'capture_today_screen.dart';
+import 'iphone_tracking_screen.dart';
 import 'sample_inbox_screen.dart';
 
 /// Opens the Automatic tracking screen for the app's [module].
@@ -26,7 +28,11 @@ Future<void> openAutomaticTracking(
   BuildContext context,
   CaptureModule module,
 ) => Navigator.of(context).push(
-  MaterialPageRoute<void>(builder: (_) => CaptureStatusScreen(module: module)),
+  MaterialPageRoute<void>(
+    builder: (_) => hasAndroidFeatures
+        ? CaptureStatusScreen(module: module)
+        : IphoneTrackingScreen(module: module),
+  ),
 );
 
 /// Access on/off, battery guidance, review count.

@@ -229,7 +229,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (switch (c) {
         _Category.look => widget.appearance != null || widget.privacy != null,
         _Category.data => widget.onReset != null,
-        _Category.tracking ||
         _Category.alerts ||
         _Category.reminders => hasAndroidFeatures,
         _ => true,
@@ -246,7 +245,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       '${_count(_bills.length, 'monthly bill')} · '
           '${_count(_yearly.length, 'yearly bill')}',
     _Category.accounts => _count(_accounts.length, 'account'),
-    _Category.tracking => 'Bank and UPI alerts',
+    _Category.tracking =>
+      hasAndroidFeatures ? 'Bank and UPI alerts' : 'Bank messages',
     _Category.alerts => 'Big payments and today’s limit',
     _Category.reminders => 'Morning and night',
     _Category.look => 'Light, dark and hidden amounts',

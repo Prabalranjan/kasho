@@ -3,8 +3,9 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-/// Whether this phone has the parts Kasho wrote for Android: reading payment
-/// alerts, spend alerts, daily reminders, home-screen widgets and the backup
+/// Whether this phone has the parts Kasho wrote for Android: reading other
+/// apps' alerts (an iPhone gets bank SMS through Shortcuts, ADR-0018), spend
+/// alerts, daily reminders, home-screen widgets and the backup
 /// key in Google Password Manager.
 ///
 /// False on an iPhone or iPad, where Kasho hides them instead of offering
