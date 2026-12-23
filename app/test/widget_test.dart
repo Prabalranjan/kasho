@@ -28,9 +28,22 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     // Drift runs queries on real async work; let it finish, then pump.
     for (var i = 0; i < 8; i++) {
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump(const Duration(milliseconds: 50));
     }
+  }
+
+  /// Waits (in real time: a slow machine needs longer) until [finder] shows.
+  Future<void> waitFor(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 400 && finder.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(finder, findsWidgets);
   }
 
   Future<void> start(WidgetTester tester) async {
@@ -48,6 +61,7 @@ void main() {
         firstPaymentGuide: false,
       ),
     );
+    await waitFor(tester, find.byKey(const Key('setup-continue')));
     await settle(tester);
   }
 
