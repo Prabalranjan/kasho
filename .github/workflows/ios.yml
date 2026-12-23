@@ -56,8 +56,10 @@ jobs:
       - run: flutter test --total-shards 4 --shard-index ${{ matrix.shard }}
 
   ipa:
-    runs-on: macos-latest
-    timeout-minutes: 40
+    # Intel: on 2026-12-23 the arm64 Macs (macos-latest) were out of capacity
+    # and GitHub cancelled the job after 15 minutes in the queue.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - *flutter
