@@ -229,8 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (switch (c) {
         _Category.look => widget.appearance != null || widget.privacy != null,
         _Category.data => widget.onReset != null,
-        _Category.alerts ||
-        _Category.reminders => hasAndroidFeatures,
+        _Category.alerts || _Category.reminders => hasAndroidFeatures,
         _ => true,
       })
         c,
